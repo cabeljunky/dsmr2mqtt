@@ -23,6 +23,7 @@ equal() { if [ "$2" = "$3" ]; then pass; else fail "$1" "      expected: $2
 # A copy without the .env of the developer, so the result is the same for everybody
 mkdir "$TMP/repo" "$TMP/bin"
 cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml vex "$TMP/repo/"
+mkdir -p "$TMP/repo/.devcontainer" && cp .devcontainer/compose.yaml "$TMP/repo/.devcontainer/"
 mkdir -p "$TMP/repo/.github" && cp -R .github/workflows .github/actions .github/rulesets "$TMP/repo/.github/"
 cp Cargo.lock "$TMP/repo/"
 SHA=$(printf 'b%.0s' {1..64})

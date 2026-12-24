@@ -77,8 +77,6 @@ cmd_build() {
   NO_DEVCONTAINER=1 require "$ENGINE"
   [ -z "${VERSION:-}" ] || version "$VERSION" >/dev/null
   while IFS= read -r arg; do args+=("$arg"); done < <(image_args)
-  # --load: with a builder in a container (BUILDX_BUILDER) the image goes to Docker as well
-  [ "$ENGINE" != docker ] || args+=(--load)
   "$ENGINE" build --file Containerfile --tag "$tag" ${PLATFORM:+--platform "$PLATFORM"} "${args[@]}" .
   ok "image $tag, version ${VERSION:-dev}, $(arch)"
 }
