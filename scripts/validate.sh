@@ -6,13 +6,13 @@
 #   rust        cargo fmt, and clippy without warnings: for this machine, and for 32 bits (a Raspberry Pi with a 32-bit OS)
 #   scripts     shellcheck on every shell script
 #   docker      hadolint and docker build --check on every Containerfile
-#   compose     docker compose config on compose.yaml
+#   compose     docker compose config on compose.yaml, and with .devcontainer/compose.yaml after it
 #   yaml        yamllint on every YAML file
 #   workflows   actionlint on the GitHub workflows
 #   schemas     every YAML and JSON file names its schema (validation/schema-exceptions has the others)
 #   chart       helm lint of charts/dsmr2mqtt with each file of its ci/, and kubeconform on what it makes and on
 #               examples/kubernetes, against the schemas of Kubernetes (downloads them: needs the network)
-#   versions    versions.env, rust-toolchain.toml, the Containerfile, compose.yaml, tools.txt and the workflows: pinned,
+#   versions    versions.env, rust-toolchain.toml, the Containerfile, the compose files, tools.txt and the workflows: pinned,
 #               and the same everywhere
 #   certs       certs/ca: valid CA certificates
 #   secrets     no .env, private key or token that Git would commit
@@ -66,7 +66,10 @@ check_docker() {
   done
 }
 
-check_compose() { "$ENGINE" compose --file compose.yaml --profile devcontainer config --quiet; }
+check_compose() {
+  "$ENGINE" compose --file compose.yaml config --quiet
+  "$ENGINE" compose --file compose.yaml --file .devcontainer/compose.yaml config --quiet
+}
 check_yaml() { files '*.yaml' '*.yml' | tr '\n' '\0' | xargs -0 yamllint --strict -c validation/yamllint.yaml; }
 check_workflows() { actionlint .github/workflows/*.yml; }
 
@@ -114,15 +117,15 @@ check_versions() {
   for var in BASE_RUST BASE_ALPINE; do
     [ "$(arg_default Containerfile "$var")" = "${!var}" ] || die "Containerfile: ARG $var is not the one of versions.env (task versions:update)"
   done
-  grep -qF -- "\${DEVCONTAINER_BASE:-$DEVCONTAINER_BASE}" compose.yaml ||
-    die "compose.yaml: the default of DEVCONTAINER_BASE is not the one of versions.env (task versions:update)"
+  grep -qF -- "\${DEVCONTAINER_BASE:-$DEVCONTAINER_BASE}" .devcontainer/compose.yaml ||
+    die ".devcontainer/compose.yaml: the default of DEVCONTAINER_BASE is not the one of versions.env (task versions:update)"
   [[ $CALM_CLI_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "versions.env: CALM_CLI_VERSION is not a version: '$CALM_CLI_VERSION'"
   ! grep -vE '^(#|$)' scripts/tools.txt | awk '$3 != "pip" && ($6 !~ /^[0-9a-f]{64}$/ || $7 !~ /^[0-9a-f]{64}$/)' | grep . ||
     die "scripts/tools.txt: checksum missing (scripts/tools.sh checksums)"
-  # the other images of compose.yaml by digest, the GitHub Actions by commit
+  # the other images of the compose files by digest, the GitHub Actions by commit
   while IFS= read -r line; do
-    [[ $line == *@sha256:* ]] || { err "compose.yaml: not pinned by digest: $line"; bad=1; }
-  done < <(grep -nE '^ +image: ' compose.yaml | grep -vE 'image: (dsmr2mqtt-devcontainer|\$\{IMAGE_REPOSITORY)')
+    [[ $line == *@sha256:* ]] || { err "not pinned by digest: $line"; bad=1; }
+  done < <(grep -HnE '^ +image: ' compose.yaml .devcontainer/compose.yaml | grep -vE 'image: (dsmr2mqtt-devcontainer|\$\{IMAGE_REPOSITORY)')
   while IFS= read -r line; do
     [[ $line =~ uses:\ *[^@]+@[0-9a-f]{40}( |$) ]] || { err "action not pinned by commit: $line"; bad=1; }
   done < <(grep -HnE '^\s+(- )?uses: ' .github/workflows/*.yml .github/actions/*/action.yml | grep -v 'uses: \./')

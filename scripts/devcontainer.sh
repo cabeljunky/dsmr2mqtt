@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run a command in the devcontainer: the service devcontainer of compose.yaml, as VS Code and RustRover start it. Inside
+# Run a command in the devcontainer: the service devcontainer of .devcontainer/compose.yaml, after compose.yaml (whose folder,
+# the root, is that of the project: its .env and the paths), as VS Code and RustRover start it. Inside
 # the devcontainer the command just runs. The image is built on first use, and again when its Containerfile changes.
 #
 #   scripts/devcontainer.sh <command> [argument...]
@@ -18,7 +19,7 @@ if in_devcontainer; then exec "$@"; fi
 
 NO_DEVCONTAINER=1 require "$ENGINE"
 passed=()
-args=(compose --file compose.yaml --profile devcontainer run --rm --build --quiet-build --quiet-pull)
+args=(compose --file compose.yaml --file .devcontainer/compose.yaml run --rm --build --quiet-build --quiet-pull)
 # a terminal only when there is one, so that it also works in GitHub Actions
 [ -t 0 ] && [ -t 1 ] || args+=(--no-TTY --interactive=false)
 for name in $(sed -nE 's/^#? ?([A-Z][A-Z0-9_]*)=.*/\1/p' .env.example | grep -vx CONTAINER_ENGINE) \
@@ -28,7 +29,7 @@ for name in $(sed -nE 's/^#? ?([A-Z][A-Z0-9_]*)=.*/\1/p' .env.example | grep -vx
     passed+=("$name") args+=(--env "$name")
   fi
 done
-# The base of the devcontainer, from versions.env and .env: compose.yaml reads it from the environment
+# The base of the devcontainer, from versions.env and .env: .devcontainer/compose.yaml reads it from the environment
 export DEVCONTAINER_BASE REGISTRY_DHI_IO
 # On Linux the files in the workspace keep the owner of the caller, and the group of the Docker socket gives access to
 # Docker. Docker Desktop (Mac) keeps the owner by itself; there the socket gets the group docker, as devcontainer.json does.
