@@ -1,0 +1,23 @@
+{{- if .Values.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+  annotations:
+    prometheus.io/port: {{ .Values.health.port | int | quote }}
+    {{- with .Values.service.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "dsmr2mqtt.selectorLabels" . | nindent 4 }}
+  # Not ready (no meter, no broker) is when its metrics matter most
+  publishNotReadyAddresses: true
+  ports:
+    - name: health
+      port: {{ int .Values.health.port }}
+      targetPort: health
+{{- end }}

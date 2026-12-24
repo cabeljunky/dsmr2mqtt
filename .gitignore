@@ -1,0 +1,12 @@
+# local settings
+.env
+# build output
+/target/
+/dist/
+.task/
+# work files of docs/tooling
+docs/tooling/.work/
+__pycache__/
+# IDE
+.idea/workspace.xml
+.idea/shelf/

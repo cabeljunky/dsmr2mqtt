@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# When a commit changes the architecture model, make the pages again and add them to the commit (ADR-11).
+# On with: task hooks. Skip once with: git commit --no-verify
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+if git diff --cached --quiet -- docs/calm docs/tooling; then exit 0; fi
+echo "pre-commit: the model changed, making the pages"
+docs/tooling/calm.sh generate || { echo "pre-commit: the pages could not be made; fix it, or commit with --no-verify" >&2; exit 1; }
+git add -- docs/calm/pages.sha256 docs/index.md docs/_diagrams docs/nodes docs/relationships docs/flows docs/uml

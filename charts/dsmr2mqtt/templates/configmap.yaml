@@ -1,0 +1,78 @@
+{{- $t := "dsmr2mqtt.toml" -}}
+{{- if and (include "dsmr2mqtt.passwordSecret" .) (not .Values.mqtt.username) }}
+{{- fail "mqtt.username: a password needs a user name" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+data:
+  # Written from the values, with the types the program wants. A change is picked up by the program itself, without a
+  # restart (docs/configuration.md).
+  config.toml: |
+    [serial]
+    device = {{ include $t .Values.serial.device }}
+
+    [mqtt]
+    host = {{ include $t .Values.mqtt.host }}
+    port = {{ int .Values.mqtt.port }}
+    {{- with .Values.mqtt.clientId }}
+    client_id = {{ include $t . }}
+    {{- end }}
+    {{- with .Values.mqtt.topicPrefix }}
+    topic_prefix = {{ include $t . }}
+    {{- end }}
+    {{- with .Values.mqtt.username }}
+    username = {{ include $t . }}
+    {{- end }}
+    {{- if include "dsmr2mqtt.passwordSecret" . }}
+    password_file = "/run/secrets/dsmr2mqtt/mqtt_password"
+    {{- end }}
+    {{- if .Values.mqtt.tls.enabled }}
+    tls = true
+    {{- if include "dsmr2mqtt.tlsSecret" . }}
+    ca = "/run/secrets/dsmr2mqtt-tls/ca.crt"
+    {{- if .Values.mqtt.tls.clientCertificate }}
+    cert = "/run/secrets/dsmr2mqtt-tls/tls.crt"
+    key = "/run/secrets/dsmr2mqtt-tls/tls.key"
+    {{- end }}
+    {{- end }}
+    {{- end }}
+
+    [output]
+    format = {{ include $t .Values.output.format }}
+    {{- with .Values.output.timezone }}
+    timezone = {{ include $t . }}
+    {{- end }}
+
+    [logging]
+    level = {{ include $t .Values.logging.level }}
+    telegrams = {{ .Values.logging.telegrams }}
+    messages = {{ .Values.logging.messages }}
+    statistics_interval = {{ int .Values.logging.statisticsInterval }}
+
+    [health]
+    listen = "0.0.0.0:{{ int .Values.health.port }}"
+    telegram_timeout = {{ int .Values.health.telegramTimeout }}
+    {{- /* Without an endpoint nothing is written, so OTEL_EXPORTER_OTLP_* in extraEnv still work */}}
+    {{- if .Values.opentelemetry.endpoint }}
+    {{- with .Values.opentelemetry }}
+
+    [opentelemetry]
+    endpoint = {{ include $t .endpoint }}
+    interval = {{ int .interval }}
+    logs = {{ .logs }}
+    {{- with .serviceName }}
+    service_name = {{ include $t . }}
+    {{- end }}
+    {{- with .headers }}
+
+    [opentelemetry.headers]
+    {{- range $name, $value := . }}
+    {{ include $t $name }} = {{ include $t $value }}
+    {{- end }}
+    {{- end }}
+    {{- end }}
+    {{- end }}

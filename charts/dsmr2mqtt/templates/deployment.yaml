@@ -1,0 +1,153 @@
+{{- $secret := include "dsmr2mqtt.passwordSecret" . -}}
+{{- $tls := include "dsmr2mqtt.tlsSecret" . -}}
+{{- $annotations := deepCopy (.Values.podAnnotations | default dict) -}}
+{{- if and (.Values.openbao | default dict).enabled .Values.openbao.reloader -}}
+{{- $names := list -}}
+{{- if include "dsmr2mqtt.openbaoPassword" . }}{{ $names = append $names $secret }}{{ end -}}
+{{- if include "dsmr2mqtt.openbaoTls" . }}{{ $names = append $names $tls }}{{ end -}}
+{{- with $names }}{{ $_ := set $annotations "secret.reloader.stakater.com/reload" (join "," .) }}{{ end -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+spec:
+  # One reader per serial port, and the old pod has to let go of the port before the new one opens it
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "dsmr2mqtt.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with $annotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "dsmr2mqtt.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 20
+        {{- with .Values.serial.supplementalGroups }}
+        supplementalGroups:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: dsmr2mqtt
+          image: {{ include "dsmr2mqtt.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["--config", "/config/config.toml"]
+          {{- with .Values.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: health
+              containerPort: {{ int .Values.health.port }}
+          startupProbe:
+            httpGet:
+              path: /startupz
+              port: health
+            {{- toYaml .Values.probes.startup | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            {{- toYaml .Values.probes.liveness | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            {{- toYaml .Values.probes.readiness | nindent 12 }}
+          {{- $resources := deepCopy (.Values.resources | default dict) }}
+          {{- with .Values.serial.deviceResource }}
+          {{- $_ := set $resources "limits" (merge (deepCopy .) ($resources.limits | default dict)) }}
+          {{- end }}
+          {{- with $resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "dsmr2mqtt.containerSecurity" . | nindent 12 }}
+            {{- if .Values.serial.privileged }}
+            privileged: true
+            {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            {{- if $secret }}
+            - name: password
+              mountPath: /run/secrets/dsmr2mqtt
+              readOnly: true
+            {{- end }}
+            {{- if $tls }}
+            - name: tls
+              mountPath: /run/secrets/dsmr2mqtt-tls
+              readOnly: true
+            {{- end }}
+            {{- if not .Values.serial.deviceResource }}
+            - name: p1
+              mountPath: {{ .Values.serial.device }}
+            {{- end }}
+      volumes:
+        # The directory, not the file with subPath: a subPath mount never sees a change of the ConfigMap
+        - name: config
+          configMap:
+            name: {{ include "dsmr2mqtt.fullname" . }}
+        {{- if $secret }}
+        - name: password
+          secret:
+            secretName: {{ $secret }}
+            items:
+              - key: {{ include "dsmr2mqtt.passwordKey" . }}
+                path: mqtt_password
+        {{- end }}
+        {{- if $tls }}
+        - name: tls
+          secret:
+            secretName: {{ $tls }}
+        {{- end }}
+        {{- if not .Values.serial.deviceResource }}
+        - name: p1
+          hostPath:
+            path: {{ .Values.serial.device }}
+            type: CharDevice
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

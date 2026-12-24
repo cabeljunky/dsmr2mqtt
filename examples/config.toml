@@ -1,0 +1,70 @@
+# dsmr2mqtt config file. Use it with `--config <file>` or DSMR_CONFIG=<file>.
+#
+# Every setting is optional. A value given on the command line or with its
+# DSMR_* environment variable wins over this file. The file is checked every
+# 2 seconds: changes take effect without a restart. A file with a mistake is
+# not applied (the error is logged) and the current settings stay.
+
+[serial]
+# Serial device of the P1 port, or a file with recorded telegrams.
+device = "/dev/ttyUSB0"
+
+[mqtt]
+host = "localhost"
+# Default 1883, or 8883 with TLS.
+# port = 1883
+# client_id = "dsmr2mqtt"
+# First level of every topic.
+topic_prefix = "dsmr"
+
+# User name and password, if the broker asks for them. The password can also
+# come from a file, e.g. a Docker or Kubernetes secret.
+# username = "dsmr"
+# password = "secret"
+# password_file = "/run/secrets/mqtt_password"
+
+# TLS. With `tls = true` and no `ca`, the system's root certificates are
+# trusted (for brokers with a public certificate). A `ca` turns TLS on.
+# tls = true
+# ca = "/certs/ca.crt"
+# Client certificate, for brokers that require one:
+# cert = "/certs/client.crt"
+# key = "/certs/client.key"
+
+[output]
+# "dsmr-reader": as dsmr-reader publishes (kW, ISO 8601 times, all retained).
+# "legacy": as the original C dsmr2mqtt (W, Unix times, only gas retained).
+format = "dsmr-reader"
+# Time zone of the meter's clock; also decides when a day starts.
+timezone = "Europe/Amsterdam"
+
+[logging]
+# error, warn, info, debug or trace. (RUST_LOG, if set, takes over.)
+level = "info"
+# Log every telegram read from the meter.
+telegrams = false
+# Log every MQTT message sent.
+messages = false
+# Log a summary (telegrams, rejected, messages, dropped, connection) every
+# this many seconds; 0 turns it off.
+statistics_interval = 0
+
+[health]
+# HTTP address of the health checks (/startupz, /livez, /readyz), /status and
+# the Prometheus /metrics; "off" for none.
+listen = "0.0.0.0:8080"
+# /readyz fails when no telegram came for this many seconds.
+telegram_timeout = 60
+
+[opentelemetry]
+# Export metrics (and optionally the log) over OTLP/HTTP. On when an endpoint
+# is set here or in OTEL_EXPORTER_OTLP_ENDPOINT; the other OTEL_* variables
+# (OTEL_EXPORTER_OTLP_HEADERS, OTEL_RESOURCE_ATTRIBUTES, ...) work as well.
+# enabled = true
+# endpoint = "http://otel-collector:4318"
+# Send metrics every this many seconds.
+# interval = 60
+# Send the log too.
+# logs = false
+# service_name = "dsmr2mqtt"
+# headers = { authorization = "Bearer <token>" }

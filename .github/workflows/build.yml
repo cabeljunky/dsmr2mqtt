@@ -1,0 +1,226 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests them: for a pull
+# request that changes the code, and on every merge to main. A merge to main is also a release (ADR-15): a tag yyyymm.index
+# and a GitHub release with the binaries, their checksums and the Helm chart (docs/versions.md#release). The image and the
+# chart are published from main only, and only when IMAGE_REPOSITORY is set (docs/ci.md).
+# The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Pull requests: a new push stops the old run. main: runs wait for each other, so two releases never get the same index.
+concurrency:
+  group: build-${{ github.event_name == 'push' && 'release' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    if: github.event_name != 'pull_request' # the validate workflow does that
+    uses: ./.github/workflows/validate.yml
+    secrets: inherit
+
+  # a pull request that only changes the documentation builds nothing; the job "checks" then passes without the builds
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to compare with the base of the pull request, and version.sh needs the tags
+      - name: Does the code change?
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          build=true
+          if [ -n "$BASE" ] && ! grep -qvE '^(docs/|[^/]+\.md$|LICENSE$|\.github/rulesets/|\.githooks/)' \
+              <<< "$(git diff --name-only "$BASE" HEAD)"; then build=false; fi
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
+      - name: Version of the release
+        id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then version=$(scripts/version.sh next); else version=dev; fi
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: [validate, plan]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.plan.outputs.version != 'dev' && needs.plan.outputs.version || '' }}
+      CARGO_REGISTRY_MIRROR_TOKEN: ${{ secrets.CARGO_REGISTRY_MIRROR_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      # a mirror of Docker Hub (REGISTRY_DOCKER_IO in ENV_FILE) that needs a login
+      - name: Log in to the mirror
+        env:
+          USERNAME: ${{ secrets.MIRROR_USERNAME }}
+          PASSWORD: ${{ secrets.MIRROR_PASSWORD }}
+        run: |
+          if [ -z "$USERNAME" ]; then echo "No MIRROR_USERNAME"; exit 0; fi
+          mirror=$(bash -c '. scripts/lib.sh; mirror_of docker.io')
+          printf '%s' "$PASSWORD" | docker login "${mirror%%/*}" --username "$USERNAME" --password-stdin
+      # in the Alpine stage of the Containerfile, as the image: only Docker
+      - name: Build the binaries
+        run: scripts/build.sh all
+      # the QEMU of the test is in the devcontainer, whose base is on dhi.io: a login, or REGISTRY_DHI_IO in ENV_FILE
+      - name: Log in to dhi.io
+        env:
+          USERNAME: ${{ secrets.DHI_USERNAME }}
+          PASSWORD: ${{ secrets.DHI_TOKEN }}
+        run: |
+          if [ -z "$USERNAME" ]; then echo "No DHI_USERNAME: the base comes from REGISTRY_DHI_IO"; exit 0; fi
+          printf '%s' "$PASSWORD" | docker login dhi.io --username "$USERNAME" --password-stdin
+      # Pi 2 (Cortex-A7), 3 (A53), 4 (A72) and 5 (A76), in QEMU: no real Pi
+      - name: Start every binary on the CPU of its Raspberry Pi
+        run: scripts/devcontainer.sh tests/binaries.sh
+      - name: Checksums
+        run: cd build && sha256sum dsmr2mqtt-* | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries
+          path: build/
+          if-no-files-found: error
+
+  image:
+    needs: [validate, plan]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm # no emulation: the test starts the real image
+          - arch: armv7
+            platform: linux/arm/v7
+            runner: ubuntu-24.04 # cross-compiled; the rootfs stage and the test run in QEMU
+            qemu: true
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      VERSION: ${{ needs.plan.outputs.version != 'dev' && needs.plan.outputs.version || '' }}
+      CARGO_REGISTRY_MIRROR_TOKEN: ${{ secrets.CARGO_REGISTRY_MIRROR_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      - name: QEMU
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm
+      # a mirror of Docker Hub (REGISTRY_DOCKER_IO in ENV_FILE) that needs a login
+      - name: Log in to the mirror
+        env:
+          USERNAME: ${{ secrets.MIRROR_USERNAME }}
+          PASSWORD: ${{ secrets.MIRROR_PASSWORD }}
+        run: |
+          if [ -z "$USERNAME" ]; then echo "No MIRROR_USERNAME"; exit 0; fi
+          mirror=$(bash -c '. scripts/lib.sh; mirror_of docker.io')
+          printf '%s' "$PASSWORD" | docker login "${mirror%%/*}" --username "$USERNAME" --password-stdin
+      - name: Build the image
+        run: scripts/image.sh build
+      - name: Test it
+        run: tests/container.sh
+      - name: Publish it
+        if: github.event_name == 'push'
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
+          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          scripts/image.sh push "$VERSION"
+
+  release:
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
+    needs: [plan, binaries, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the tag and the GitHub release
+      packages: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: release
+      - name: The image for the three architectures
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
+          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          scripts/image.sh index "$VERSION"
+      - name: The Helm chart, for the image of this release
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+        run: |
+          scripts/chart.sh package "$VERSION" release
+          eval "$(bash -c '. scripts/lib.sh; printf "image=%q charts=%q\n" "${IMAGE_REPOSITORY:-}" "${CHART_REPOSITORY:-}"')"
+          charts=${charts:-${image:+${image%/*}/charts}}
+          if [ -z "$charts" ]; then echo "No CHART_REPOSITORY or IMAGE_REPOSITORY: the chart is only in the GitHub release"; exit 0; fi
+          host=${charts#oci://}; host=${host%%/*}
+          printf '%s' "$PASSWORD" | helm registry login "$host" --username "$USERNAME" --password-stdin
+          scripts/chart.sh push "$VERSION" release
+      - name: Tag the commit, and make a GitHub release with the binaries and the chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "$VERSION" --latest --generate-notes
+
+  # the one check that the ruleset of main requires for this workflow: a pull request may skip the builds
+  checks:
+    if: always()
+    needs: [validate, plan, binaries, image, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: All jobs passed or were not needed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac

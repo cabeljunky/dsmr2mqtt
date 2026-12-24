@@ -1,0 +1,85 @@
+# Building
+
+## The binaries
+
+You need Docker. The binaries are built in the Alpine stage of the `Containerfile`, the same as in the image: static musl
+binaries, which run on every Linux of their architecture, also on every Raspberry Pi OS (ADR-21, ADR-26).
+
+```sh
+task build                        # the Raspberry Pi binaries: linux-arm64, linux-armv7, rpi2-armv7, rpi3-*, rpi4-*, rpi5-*
+task build -- rpi4-arm64          # one: for the Cortex-A72 of a Pi 4, on Raspberry Pi OS 64-bit
+task build -- host                # for the machine that runs Docker
+task build -- all                 # all of them, and linux-amd64
+task test:binaries                # start each one on a QEMU model of the CPU of its Pi
+```
+
+They go to `build/dsmr2mqtt-<name>`:
+
+| Name | For | CPU |
+| --- | --- | --- |
+| `linux-arm64` | Raspberry Pi OS 64-bit: Pi 3, 4, 5, Zero 2, and other arm64 machines | any ARMv8 |
+| `linux-armv7` | Raspberry Pi OS 32-bit: Pi 2 and newer | any ARMv7 |
+| `rpi2-armv7` | Pi 2, 32-bit OS | Cortex-A7 |
+| `rpi3-arm64`, `rpi3-armv7` | Pi 3, Zero 2 and Pi 2 v1.2, 64-bit or 32-bit OS | Cortex-A53 |
+| `rpi4-arm64`, `rpi4-armv7` | Pi 4, 400, CM4, 64-bit or 32-bit OS | Cortex-A72 |
+| `rpi5-arm64`, `rpi5-armv7` | Pi 5, 500, CM5, 64-bit or 32-bit OS | Cortex-A76 |
+| `linux-amd64` | PCs and servers | any x86-64 |
+
+The `rpi*` ones are made for the CPU of that board and may not run on an older one: the `rpi5` ones need ARMv8.2, which a Pi 3
+or 4 does not have. `uname -m` on the Pi says which OS you have: `aarch64` (64-bit) or `armv7l` (32-bit).
+
+`VERSION=202612.0 task build` puts a release version in them; otherwise they say `dev`.
+
+## With Rust on your computer
+
+```sh
+cargo build --release
+./target/release/dsmr2mqtt -d /dev/ttyUSB0 -m broker.lan
+```
+
+`rust-toolchain.toml` has the Rust version; `rustup` installs it by itself. The TLS code (aws-lc) needs a C compiler.
+
+## Container image
+
+```sh
+task image:build                  # dsmr2mqtt:dev, for this machine
+task test:container               # structure test, probes, metrics, graceful stop: see Tests
+PLATFORM=linux/arm/v7 task image:build test:container    # for a Raspberry Pi with a 32-bit OS
+```
+
+Distroless and non-root, like a Docker Hardened Image (ADR-21): `scratch` with only the static binary, the CA certificates,
+the time zones and a user database; no shell, package manager or library. It runs as `nonroot` (uid 65532) in group `dialout`
+(gid 20). Port 8080 (health checks and metrics), a `HEALTHCHECK` with `dsmr2mqtt probe ready`, about 10 MB. The build context is
+an allowlist (`.dockerignore`): `Cargo.toml`, `Cargo.lock`, `src/` and `certs/ca`.
+
+| Platform | For |
+| --- | --- |
+| `linux/amd64` | PCs and servers |
+| `linux/arm64` | Raspberry Pi 3, 4 and 5 with a 64-bit OS |
+| `linux/arm/v7` | Raspberry Pi 2, 3, 4 and 5 with a 32-bit OS |
+
+Every stage but the last runs on the build machine; another architecture is cross-compiled with zig as the C compiler, so the
+build needs no QEMU. The test of another architecture does: Docker Desktop has it; on Linux
+`docker run --privileged --rm tonistiigi/binfmt --install arm,arm64`.
+
+`task image:push -- <version>` pushes `dsmr2mqtt:dev` to `IMAGE_REPOSITORY` as `<version>-<arch>`; released images for all three
+platforms come from [GitHub Actions](ci.md).
+
+## Artifact registry
+
+Everything the builds download can come from your own artifact registry, with the same settings as in somfy2mqtt (ADR-22). Set
+what you have in `.env` (`task setup` makes it from `.env.example`):
+
+| Setting | What | Example |
+| --- | --- | --- |
+| `REGISTRY_DOCKER_IO` | a mirror of Docker Hub: the base images, with the digests of `versions.env` | `artifact.example.com/dockerhub` |
+| `REGISTRY_DHI_IO` | a mirror of dhi.io: the base of the devcontainer | `artifact.example.com/dhi` |
+| `ALPINE_MIRROR` | the Alpine packages of the image and the binaries | `https://artifact.example.com/alpine` |
+| `DEBIAN_MIRROR` | the Debian packages of the devcontainer | `https://artifact.example.com/debian-remote` |
+| `CARGO_REGISTRY_MIRROR` | the crates: a sparse or Git index | `sparse+https://artifact.example.com/api/cargo/crates-io/index/` |
+| `CARGO_REGISTRY_MIRROR_TOKEN` | its token, if it needs one: only in the environment, given to the build as a secret | |
+| `GITHUB_MIRROR`, `RUSTUP_DIST_SERVER`, `PIP_INDEX_URL`, `HELM_MIRROR` | the tools and Rust of the devcontainer | |
+| `IMAGE_REPOSITORY`, `CHART_REPOSITORY` | where the image and the chart are pushed | `artifact.example.com/docker/dsmr2mqtt` |
+
+A mirror with a certificate of your own CA: put the CA in [certs/ca](../certs/ca/README.md). For GitHub Actions: the variable
+`ENV_FILE`, see [GitHub Actions](ci.md#set-up-once).

@@ -1,0 +1,36 @@
+{{- if .Values.service.enabled }}
+# helm test: the program answers, and is live. Not ready needs a meter and a broker, which a test cannot promise.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}-test
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    runAsGroup: 20
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      image: {{ include "dsmr2mqtt.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      args: ["probe", "live", "--address", "{{ include "dsmr2mqtt.fullname" . }}:{{ int .Values.health.port }}"]
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 32Mi }
+      securityContext:
+        {{- include "dsmr2mqtt.containerSecurity" . | nindent 8 }}
+{{- end }}

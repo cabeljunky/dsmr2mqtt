@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
+# The app, and the devcontainer with a broker (.devcontainer/devcontainer.json uses this file). It is in the root of the
+# repository because Docker Compose reads the .env next to it: that is how .env sets the registries and the app.
+#
+#   docker compose up -d --build         the app: set APP_SERIAL and APP_MQTT_URL in .env first
+#   task build / task shell              the devcontainer (scripts/devcontainer.sh); it has the profile devcontainer
+name: dsmr2mqtt
+services:
+  dsmr2mqtt:
+    build:
+      context: .
+      dockerfile: Containerfile
+      args:
+        REGISTRY_DOCKER_IO: ${REGISTRY_DOCKER_IO:-docker.io}
+        ALPINE_MIRROR: ${ALPINE_MIRROR:-}
+        CARGO_REGISTRY_MIRROR: ${CARGO_REGISTRY_MIRROR:-}
+    # a release from your registry (docker compose pull; up -d --no-build), or your own build (up -d --build)
+    image: ${IMAGE_REPOSITORY:-dsmr2mqtt}:${IMAGE_TAG:-dev}
+    restart: always
+    environment:
+      DSMR_SERIAL: ${APP_SERIAL:-/dev/ttyUSB0}
+      DSMR_MQTT_URL: ${APP_MQTT_URL:-mqtt.example.lan}
+      TZ: ${APP_TZ:-Europe/Amsterdam}
+      # DSMR_MQTT_PORT: 1883
+      # DSMR_MQTT_USER: dsmr
+      # DSMR_MQTT_PASSWORD_FILE: /run/secrets/mqtt_password
+      # DSMR_MQTT_TOPIC: dsmr
+      # DSMR_FORMAT: dsmr-reader      # or legacy
+      # TLS: with a public broker certificate, DSMR_MQTT_TLS is enough; otherwise mount the PEM files and point to them.
+      # DSMR_MQTT_TLS: "true"
+      # DSMR_MQTT_CA: /certs/ca.crt
+      # DSMR_MQTT_CRT: /certs/client.crt
+      # DSMR_MQTT_KEY: /certs/client.key
+      # More logging
+      # DSMR_LOG_LEVEL: debug
+      # DSMR_LOG_TELEGRAMS: "true"
+      # DSMR_LOG_MESSAGES: "true"
+      # OpenTelemetry: the metrics (and with DSMR_OTEL_LOGS the log) to a collector
+      # DSMR_OTEL_ENDPOINT: http://otel-collector:4318
+      # Or keep the settings in a config file, which applies without a restart; settings here win over the file.
+      # DSMR_CONFIG: /config/config.toml
+    # volumes:
+    #   - ./config:/config:ro          # holds config.toml, see examples/config.toml
+    #   - ./certs:/certs:ro
+    devices:
+      - ${APP_SERIAL:-/dev/ttyUSB0}:${APP_SERIAL:-/dev/ttyUSB0}
+    # The image runs as nonroot (uid 65532, as in the Docker Hardened Images) in group dialout (gid 20, as on Debian and
+    # Ubuntu). When the serial device has another group on your host (ls -ln /dev/ttyUSB0), add that group's number:
+    # group_add:
+    #   - "18"
+    # ready: connected to the broker and telegrams arriving, as in the image
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/dsmr2mqtt", "probe", "ready"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    stop_grace_period: 15s
+    # ports:
+    #   - "8080:8080"                  # /metrics for Prometheus, /status
+
+  devcontainer:
+    profiles: [devcontainer]
+    build:
+      context: .
+      dockerfile: .devcontainer/Containerfile
+      args:
+        # yamllint disable-line rule:line-length
+        BASE_IMAGE: ${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE:-devcontainers-base:2-debian13-dev@sha256:8aa22a97cb70ba84edfaba9ae4e54c858889ed9bde88eae9d814511988e9e8f7}
+        GITHUB_MIRROR: ${GITHUB_MIRROR:-https://github.com}
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-}
+        CARGO_REGISTRY_MIRROR: ${CARGO_REGISTRY_MIRROR:-}
+        RUSTUP_DIST_SERVER: ${RUSTUP_DIST_SERVER:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        HELM_MIRROR: ${HELM_MIRROR:-}
+    image: dsmr2mqtt-devcontainer
+    init: true
+    command: sleep infinity
+    working_dir: /workspaces/dsmr2mqtt
+    environment:
+      # the builds of Linux next to those of the computer, in target/linux; the cargo cache there too
+      CARGO_HOME: /workspaces/dsmr2mqtt/target/linux/cargo
+      CARGO_TARGET_DIR: /workspaces/dsmr2mqtt/target/linux
+      # task run publishes to the broker below
+      DSMR_MQTT_URL: mosquitto
+    depends_on:
+      - mosquitto
+    # the Docker of the computer: the group of its socket (scripts/devcontainer.sh sets it on Linux)
+    group_add:
+      - ${DOCKER_GID:-docker}
+    volumes:
+      - .:/workspaces/dsmr2mqtt
+      - /var/run/docker.sock:/var/run/docker.sock
+      - claude:/home/vscode/.claude
+    # To read a real meter (Linux hosts only), pass the serial device through:
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+
+  # a broker for development, without authentication
+  mosquitto:
+    profiles: [devcontainer]
+    # yamllint disable-line rule:line-length
+    image: docker.io/library/eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    volumes:
+      - ./.devcontainer/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+volumes:
+  claude:

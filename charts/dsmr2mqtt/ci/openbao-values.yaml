@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../values.schema.json
+# The password and the certificates from OpenBao, with the SecretStore of the chart and Stakater Reloader.
+mqtt:
+  host: mosquitto.mqtt.svc
+  port: 8883
+  username: dsmr
+  tls:
+    enabled: true
+    clientCertificate: true
+openbao:
+  enabled: true
+  store:
+    server: https://openbao.openbao.svc:8200
+    caProvider:
+      type: Secret
+      name: openbao-ca
+      key: ca.crt
+  refreshInterval: 15m
+  tls:
+    key: dsmr2mqtt/tls
+  reloader: true

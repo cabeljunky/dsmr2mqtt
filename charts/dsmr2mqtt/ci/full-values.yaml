@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=../values.schema.json
+# Every option set: task validate renders it and checks it with kubeconform; tests/chart.sh checks what it makes.
+image:
+  repository: registry.example.com/home/dsmr2mqtt
+  tag: "202612.0"
+  digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+imagePullSecrets:
+  - name: registry
+serial:
+  device: /dev/ttyACM0
+  privileged: true
+  supplementalGroups: [20, 18]
+mqtt:
+  host: mosquitto.mqtt.svc
+  port: 8883
+  clientId: meter-1
+  topicPrefix: home/meter
+  username: dsmr
+  existingSecret: mqtt
+  existingSecretKey: password
+  tls:
+    enabled: true
+    secret: mqtt-client
+    clientCertificate: true
+output:
+  format: legacy
+  timezone: Europe/Amsterdam
+logging:
+  level: debug
+  telegrams: true
+  statisticsInterval: 0
+health:
+  port: 9090
+  telegramTimeout: 30
+opentelemetry:
+  endpoint: http://otel-collector.observability.svc:4318
+  interval: 30
+  logs: true
+  headers:
+    x-tenant: home
+  serviceName: meter-1
+extraEnv:
+  - name: OTEL_EXPORTER_OTLP_HEADERS
+    valueFrom:
+      secretKeyRef: {name: otel, key: headers}
+nodeSelector:
+  dsmr2mqtt/p1: "true"
+tolerations:
+  - {key: dedicated, operator: Equal, value: meter, effect: NoSchedule}
+priorityClassName: system-node-critical
+podAnnotations:
+  example.com/owner: home
+serviceMonitor:
+  enabled: true
+  labels:
+    release: prometheus
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+  mqttTo:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: mqtt}}
+  otelTo:
+    - ipBlock: {cidr: 10.0.0.0/8}
+  extraEgress:
+    - to: [{ipBlock: {cidr: 192.168.1.0/24}}]
+      ports: [{port: 123, protocol: UDP}]

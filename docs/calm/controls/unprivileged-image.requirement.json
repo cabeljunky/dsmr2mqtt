@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/unprivileged-image.requirement.json",
+  "title": "Distroless, non-root image",
+  "description": "The image is distroless and runs as nonroot: one static binary, CA certificates and time zones, no shell or build tools.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "DM-CTL-004"
+    },
+    "name": {
+      "const": "Distroless, non-root image"
+    },
+    "test": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "test",
+    "decision"
+  ]
+}

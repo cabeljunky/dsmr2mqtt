@@ -1,0 +1,155 @@
+# dsmr2mqtt on Kubernetes: one pod on the node with the P1 cable.
+#
+#   kubectl label node <node> dsmr2mqtt/p1=true
+#   kubectl create namespace dsmr
+#   kubectl -n dsmr create secret generic dsmr2mqtt --from-literal=mqtt_password=<password>
+#   kubectl -n dsmr apply -f examples/kubernetes/dsmr2mqtt.yaml
+#
+# Change the ConfigMap to change settings: the program picks up the new file
+# by itself within a minute (the kubelet's sync delay plus 2 seconds), without
+# a restart.
+#
+# See docs/operations.md for the probes, metrics and the serial device.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dsmr2mqtt
+  labels:
+    app.kubernetes.io/name: dsmr2mqtt
+data:
+  config.toml: |
+    [serial]
+    device = "/dev/ttyUSB0"
+
+    [mqtt]
+    host = "mosquitto.mqtt.svc"
+    client_id = "dsmr2mqtt"
+    username = "dsmr"
+    password_file = "/run/secrets/dsmr2mqtt/mqtt_password"
+
+    [output]
+    format = "dsmr-reader"
+
+    [logging]
+    statistics_interval = 300
+
+    [health]
+    listen = "0.0.0.0:8080"
+    telegram_timeout = 60
+
+    # [opentelemetry]
+    # endpoint = "http://otel-collector.observability.svc:4318"
+    # logs = true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dsmr2mqtt
+  labels:
+    app.kubernetes.io/name: dsmr2mqtt
+spec:
+  replicas: 1 # one reader per serial port
+  strategy:
+    type: Recreate # the old pod must let go of the port first
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dsmr2mqtt
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dsmr2mqtt
+    spec:
+      nodeSelector:
+        dsmr2mqtt/p1: "true"
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 20
+        # dialout; add the group of the device on your node if it differs
+        supplementalGroups: [20]
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: dsmr2mqtt
+          image: dsmr2mqtt:latest
+          args: ["--config", "/config/config.toml"]
+          ports:
+            - name: health
+              containerPort: 8080
+          # Started: settings read, meter port open, MQTT set up. Allows 60 s.
+          startupProbe:
+            httpGet: { path: /startupz, port: health }
+            periodSeconds: 2
+            failureThreshold: 30
+          # Not stuck. A broker or meter that is away does not restart the pod.
+          livenessProbe:
+            httpGet: { path: /livez, port: health }
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Doing its job: MQTT connected, and a telegram within telegram_timeout.
+          readinessProbe:
+            httpGet: { path: /readyz, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+            # With a device plugin (see below) in place of the hostPath volume:
+            #   limits: { squat.ai/serial: 1 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+            # Without a device plugin the container may not open the device:
+            # the runtime only allows the devices it was given. Then this is
+            # needed, which gives the container every device of the node.
+            # privileged: true
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: secrets
+              mountPath: /run/secrets/dsmr2mqtt
+              readOnly: true
+            - name: p1
+              mountPath: /dev/ttyUSB0
+      volumes:
+        # The directory, not one file with subPath: a subPath mount never
+        # sees a change to the ConfigMap.
+        - name: config
+          configMap:
+            name: dsmr2mqtt
+        - name: secrets
+          secret:
+            secretName: dsmr2mqtt
+        - name: p1
+          hostPath:
+            path: /dev/ttyUSB0
+            type: CharDevice
+---
+# For Prometheus to scrape /metrics. Readiness does not matter here: there is
+# no traffic to the pod, the Service only names it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dsmr2mqtt
+  labels:
+    app.kubernetes.io/name: dsmr2mqtt
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+    prometheus.io/path: /metrics
+spec:
+  selector:
+    app.kubernetes.io/name: dsmr2mqtt
+  publishNotReadyAddresses: true
+  ports:
+    - name: health
+      port: 8080
+      targetPort: health

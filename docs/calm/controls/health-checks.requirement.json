@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/health-checks.requirement.json",
+  "title": "Health checks",
+  "description": "The platform can see that it started, is not stuck, and does its job.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "DM-CTL-005"
+    },
+    "name": {
+      "const": "Health checks"
+    },
+    "test": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "test",
+    "decision"
+  ]
+}

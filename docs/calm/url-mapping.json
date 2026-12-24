@@ -1,0 +1,7 @@
+{
+  "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/crc-checked.requirement.json": "controls/crc-checked.requirement.json",
+  "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/same-as-dsmr-reader.requirement.json": "controls/same-as-dsmr-reader.requirement.json",
+  "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/secure-mqtt.requirement.json": "controls/secure-mqtt.requirement.json",
+  "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/unprivileged-image.requirement.json": "controls/unprivileged-image.requirement.json",
+  "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/health-checks.requirement.json": "controls/health-checks.requirement.json"
+}

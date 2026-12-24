@@ -1,0 +1,9 @@
+# The Rust version of every build: the devcontainer, GitHub Actions, and your own computer with rustup.
+# The image of the Containerfile has to be the same version (BASE_RUST in versions.env); task validate -- versions checks it.
+# Update with: task versions:update -- rust
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt", "rust-analyzer", "rust-src"]
+# clippy for 32 bits (task validate -- rust); the binaries and the image are built in the Alpine Rust image of versions.env
+targets = ["armv7-unknown-linux-gnueabihf"]
+profile = "minimal"

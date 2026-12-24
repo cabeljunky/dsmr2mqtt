@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# Checks every pull request, the same as `task validate` and `task test`, and the architecture model. The build workflow
+# calls it too.
+name: validate
+
+on:
+  pull_request:
+  workflow_call:
+    secrets:
+      CARGO_REGISTRY_MIRROR_TOKEN:
+        required: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # the token of CARGO_REGISTRY_MIRROR (ENV_FILE), when it needs one
+      CARGO_REGISTRIES_MIRROR_TOKEN: ${{ secrets.CARGO_REGISTRY_MIRROR_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+          rust: "true"
+      - run: scripts/validate.sh
+      - run: tests/unit.sh
+      - run: tests/chart.sh
+      - run: cargo test --locked
+      - name: The architecture model, with the CALM CLI
+        run: docs/tooling/calm.sh validate

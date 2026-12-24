@@ -1,0 +1,8 @@
+# Only what the Containerfile copies: the build context is an allowlist, so no .env, config or key ever goes in.
+# The devcontainer has its own list: .devcontainer/Containerfile.dockerignore
+*
+!Cargo.toml
+!Cargo.lock
+!src
+!certs/ca/*.crt
+!certs/ca/README.md

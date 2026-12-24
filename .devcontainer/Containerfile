@@ -1,0 +1,79 @@
+# check=skip=InvalidDefaultArgInFrom
+# The devcontainer: every tool of the scripts (scripts/tools.txt), the Rust of rust-toolchain.toml, and QEMU for the
+# binaries of task build (which are built in the Alpine stage of ../Containerfile), on a Docker Hardened Image (ADR-23). compose.yaml gives BASE_IMAGE from versions.env
+# and .env: REGISTRY_DHI_IO/DEVCONTAINER_BASE. The Docker of the computer is used through its socket.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+# Your own artifact registry (.env, ADR-22): see .env.example. Empty: the public ones.
+ARG GITHUB_MIRROR=https://github.com
+ARG DEBIAN_MIRROR=""
+ARG CARGO_REGISTRY_MIRROR=""
+ARG RUSTUP_DIST_SERVER=""
+ARG PIP_INDEX_URL=""
+ARG HELM_MIRROR=""
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+# own CAs, for mirrors with a private certificate
+COPY certs/ca/ /usr/local/share/ca-certificates/
+# python3-venv: yamllint and docs/tooling; docker-cli: the Docker of the computer; gcc, and the one of arm/v7: clippy for
+# 32 bits builds the C code of aws-lc (task validate -- rust); qemu-user: tests/binaries.sh; mosquitto-clients and gdb:
+# development
+RUN rm -f /usr/local/share/ca-certificates/README.md \
+ && update-ca-certificates \
+ && if [ -n "$DEBIAN_MIRROR" ]; then \
+      sed -i "s#http://deb.debian.org#${DEBIAN_MIRROR%/}#g" /etc/apt/sources.list.d/debian.sources; \
+    fi \
+ && pkgs=(python3-venv openssl docker-cli git gcc libc6-dev pkg-config qemu-user mosquitto-clients gdb \
+          gcc-arm-linux-gnueabihf libc6-dev-armhf-cross) \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends "${pkgs[@]}" \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd -f docker \
+ && { getent group dialout >/dev/null || groupadd -g 20 dialout || groupadd dialout; } \
+ && usermod -aG docker,dialout vscode
+
+# The pinned tools, with their checksums; buildx and compose as plugins of the docker command
+COPY scripts/lib.sh scripts/tools.sh scripts/tools.txt /tmp/tools/scripts/
+RUN if [ -n "$PIP_INDEX_URL" ]; then export PIP_INDEX_URL; else unset PIP_INDEX_URL; fi \
+ && touch /tmp/tools/.env.example \
+ && GITHUB_MIRROR="$GITHUB_MIRROR" RUSTUP_DIST_SERVER="$RUSTUP_DIST_SERVER" HELM_MIRROR="$HELM_MIRROR" \
+    /tmp/tools/scripts/tools.sh install --pinned --dir /usr/local/bin \
+ && install -d /usr/local/lib/docker/cli-plugins \
+ && ln -s /usr/local/bin/docker-buildx /usr/local/lib/docker/cli-plugins/docker-buildx \
+ && ln -s /usr/local/bin/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose \
+ && rm -rf /tmp/tools
+
+# Rust, at the version of rust-toolchain.toml, with its components and targets. Any user can run it: the toolchain is only
+# read. The cargo cache and the build output are in the workspace (compose.yaml: target/linux), so a build of the
+# devcontainer does not mix with one of the computer.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    PATH=/usr/local/cargo/bin:$PATH \
+    CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc \
+    DSMR2MQTT_DEVCONTAINER=1
+COPY rust-toolchain.toml /tmp/rust/
+# rustup reads rust-toolchain.toml in the folder where it runs
+WORKDIR /tmp/rust
+RUN if [ -n "$RUSTUP_DIST_SERVER" ]; then export RUSTUP_DIST_SERVER; else unset RUSTUP_DIST_SERVER; fi \
+ && CARGO_HOME=/usr/local/cargo rustup-init -y --no-modify-path --profile minimal --default-toolchain none \
+ && CARGO_HOME=/usr/local/cargo rustup toolchain install \
+ && CARGO_HOME=/usr/local/cargo rustup default "$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)" \
+ && rm -rf /tmp/rust /usr/local/bin/rustup-init /usr/local/rustup/downloads /usr/local/rustup/tmp \
+ && chmod -R a+rX /usr/local/rustup /usr/local/cargo
+WORKDIR /
+# The crates through your mirror: cargo reads the config of every folder above the workspace (/workspaces/dsmr2mqtt). A
+# token for it: CARGO_REGISTRIES_MIRROR_TOKEN in the environment.
+RUN install -d -m 0755 /workspaces/.cargo \
+ && if [ -n "$CARGO_REGISTRY_MIRROR" ]; then \
+      printf '[registries.mirror]\nindex = "%s"\n\n[source.crates-io]\nreplace-with = "mirror"\n' "$CARGO_REGISTRY_MIRROR" \
+        > /workspaces/.cargo/config.toml; \
+    fi
+
+# By name, not uid:gid: with a group given, Docker drops the supplementary groups (docker, dialout)
+USER vscode
+
+# Claude Code, with its native installer. Not pinned: it updates itself. ~/.claude is a volume (compose.yaml), so the login
+# and the settings stay when the devcontainer is made again.
+ENV PATH=/home/vscode/.local/bin:$PATH
+RUN curl -fsSL https://claude.ai/install.sh | bash \
+ && mkdir -p /home/vscode/.claude

@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=../values.schema.json
+# A device plugin in place of the hostPath and privileged; the password in a Secret of the chart.
+serial:
+  deviceResource:
+    squat.ai/serial: 1
+mqtt:
+  username: dsmr
+  password: not-a-real-password

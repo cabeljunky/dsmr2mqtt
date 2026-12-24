@@ -1,0 +1,12 @@
+# Files whose reader refuses a schema in the file, or that have no schema: one path or pattern per line, from the root
+# of the repository. Keep it short. (task validate -- schemas)
+.github/rulesets/*.json
+# addresses and files for the CALM command line, not a format of its own
+docs/calm/url-mapping.json
+# Helm templates, and the files of a chart that have no schema of their own
+charts/*/templates/*
+charts/*/templates/tests/*
+# container-structure-test has no published schema
+tests/container-structure-test.yaml
+# Kubernetes manifests of several kinds in one file: kubeconform checks them (task validate -- chart)
+examples/kubernetes/*.yaml

@@ -1,0 +1,179 @@
+# yaml-language-server: $schema=values.schema.json
+# Settings of the dsmr2mqtt chart. values.schema.json checks them; docs/kubernetes.md explains them.
+
+image:
+  repository: ghcr.io/cabeljunky/dsmr2mqtt
+  # Empty: the appVersion of the chart, which is the release it came with
+  tag: ""
+  # sha256:..., to pin the image; with a tag, the tag is only for people
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# The P1 port: a serial device on one node of the cluster. The pod runs there (nodeSelector below).
+serial:
+  # On the node, and the same path in the container
+  device: /dev/ttyUSB0
+  # Without a device plugin the container runtime does not let the program open the device; privileged allows it, and
+  # gives the container every device of the node
+  privileged: false
+  # With a device plugin instead, e.g. {squat.ai/serial: 1}: added to the limits, and no hostPath is mounted
+  deviceResource: {}
+  # Groups that may open the device: dialout (20) on most systems
+  supplementalGroups: [20]
+
+mqtt:
+  host: mosquitto
+  port: 1883
+  clientId: ""
+  # Empty: the default of the format (docs/topics.md)
+  topicPrefix: ""
+  username: ""
+  # Makes a Secret. Better: existingSecret
+  password: ""
+  # A Secret of your own with the password, under existingSecretKey
+  existingSecret: ""
+  existingSecretKey: mqtt_password
+  tls:
+    enabled: false
+    # A Secret with ca.crt (the broker's CA), and with clientCertificate also tls.crt and tls.key; a cert-manager
+    # Certificate makes one. Empty: the system's root certificates
+    secret: ""
+    clientCertificate: false
+
+# The MQTT password and the TLS certificates from OpenBao (or Vault), through the External Secrets Operator: it reads
+# them from a KV engine and keeps them in Secrets that the pod mounts, in place of mqtt.existingSecret and mqtt.tls.secret
+# (docs/kubernetes.md#openbao). Certificates that OpenBao's PKI engine issues: cert-manager, and mqtt.tls.secret.
+openbao:
+  enabled: false
+  # A SecretStore or ClusterSecretStore that reaches OpenBao. Empty name: the chart makes a SecretStore (store, below)
+  secretStoreRef:
+    name: ""
+    kind: ClusterSecretStore
+  # The SecretStore of the chart: OpenBao's Kubernetes auth, with a ServiceAccount of the chart
+  store:
+    server: https://openbao.openbao.svc:8200
+    # The KV engine, and its version
+    path: secret
+    version: v2
+    namespace: ""
+    auth:
+      mountPath: kubernetes
+      role: dsmr2mqtt
+    # The CA of OpenBao's HTTPS: a Secret or ConfigMap in this namespace, e.g. {type: Secret, name: openbao-ca, key: ca.crt}
+    caProvider: {}
+  # How often the Secrets are read again
+  refreshInterval: 1h
+  # KV path and field of the MQTT password; empty key: not from OpenBao
+  mqttPassword:
+    key: dsmr2mqtt/mqtt
+    property: password
+  # KV path and fields of the certificates, for mqtt.tls.enabled; empty key: not from OpenBao
+  tls:
+    key: ""
+    caProperty: ca.crt
+    certProperty: tls.crt
+    keyProperty: tls.key
+  # The program reads the password and certificates when it starts. With Stakater Reloader in the cluster, true restarts the
+  # pod when OpenBao changes them; otherwise: kubectl rollout restart
+  reloader: false
+
+output:
+  # dsmr-reader or legacy (docs/topics.md)
+  format: dsmr-reader
+  # Time zone of the meter, e.g. Europe/Amsterdam; empty: the program's default
+  timezone: ""
+
+logging:
+  # error, warn, info, debug or trace
+  level: info
+  telegrams: false
+  messages: false
+  # Seconds between summaries in the log; 0: none
+  statisticsInterval: 300
+
+health:
+  port: 8080
+  # Not ready when no telegram came for this many seconds
+  telegramTimeout: 60
+
+opentelemetry:
+  # Base URL of an OTLP/HTTP collector, e.g. http://otel-collector.observability.svc:4318; empty: no export
+  endpoint: ""
+  interval: 60
+  logs: false
+  # Not secret: they are in a ConfigMap. An API key goes in extraEnv as OTEL_EXPORTER_OTLP_HEADERS from a Secret
+  headers: {}
+  serviceName: ""
+
+# More environment variables, e.g. from a Secret
+extraEnv: []
+extraEnvFrom: []
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    memory: 64Mi
+
+# The node with the P1 cable, e.g. {dsmr2mqtt/p1: "true"} after: kubectl label node <node> dsmr2mqtt/p1=true
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+podAnnotations: {}
+podLabels: {}
+
+probes:
+  # Started: settings read, meter port open, MQTT set up. failureThreshold x periodSeconds is the time it may take
+  startup:
+    periodSeconds: 2
+    failureThreshold: 30
+  # Not stuck. A broker or meter that is away does not restart the pod
+  liveness:
+    periodSeconds: 20
+    timeoutSeconds: 3
+    failureThreshold: 3
+  # Doing its job: MQTT connected, and a telegram within health.telegramTimeout
+  readiness:
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# /metrics, /status and the probes. There is no traffic: the Service names the pod for Prometheus
+service:
+  enabled: true
+  type: ClusterIP
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: /metrics
+
+# A NetworkPolicy that lets in only the health port, and out only DNS, the MQTT broker and the OpenTelemetry collector
+# (docs/kubernetes.md#network-policy). Needs a CNI that enforces it (Calico, Cilium, ...); others ignore it.
+networkPolicy:
+  enabled: true
+  # Who may reach the health port: /metrics, /status. Empty: everyone. E.g. only Prometheus:
+  #   - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+  ingressFrom: []
+  # Where the broker is, as NetworkPolicy peers; empty: anywhere, on mqtt.port. E.g.
+  #   - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: mqtt}}
+  #   - ipBlock: {cidr: 192.168.1.10/32}
+  mqttTo: []
+  # Where the collector is; empty: anywhere, on the port of opentelemetry.endpoint
+  otelTo: []
+  dns:
+    enabled: true
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns
+  # More egress rules, as in a NetworkPolicy
+  extraEgress: []
+
+# For the Prometheus Operator
+serviceMonitor:
+  enabled: false
+  interval: 60s
+  labels: {}

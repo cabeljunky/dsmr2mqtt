@@ -1,0 +1,98 @@
+{{- if (.Values.openbao | default dict).enabled }}
+{{- if and (not (include "dsmr2mqtt.openbaoPassword" .)) (not (include "dsmr2mqtt.openbaoTls" .)) }}
+{{- fail "openbao.enabled: set openbao.mqttPassword.key, or openbao.tls.key with mqtt.tls.enabled" }}
+{{- end }}
+{{- if and (include "dsmr2mqtt.openbaoPassword" .) (not .Values.mqtt.username) }}
+{{- fail "mqtt.username: a password from OpenBao needs a user name" }}
+{{- end }}
+{{- $o := .Values.openbao }}
+{{- if not $o.secretStoreRef.name }}
+# OpenBao's Kubernetes auth checks the token of this ServiceAccount; the pod of the program does not use it
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}-openbao
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}-openbao
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+spec:
+  provider:
+    # OpenBao speaks the API of Vault
+    vault:
+      server: {{ $o.store.server | quote }}
+      path: {{ $o.store.path | quote }}
+      version: {{ $o.store.version }}
+      {{- with $o.store.namespace }}
+      namespace: {{ . | quote }}
+      {{- end }}
+      {{- with $o.store.caProvider }}
+      caProvider:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      auth:
+        kubernetes:
+          mountPath: {{ $o.store.auth.mountPath | quote }}
+          role: {{ $o.store.auth.role | quote }}
+          serviceAccountRef:
+            name: {{ include "dsmr2mqtt.fullname" . }}-openbao
+---
+{{- end }}
+{{- if include "dsmr2mqtt.openbaoPassword" . }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}-openbao-mqtt
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ $o.refreshInterval }}
+  secretStoreRef:
+    {{- include "dsmr2mqtt.secretStore" . | nindent 4 }}
+  target:
+    name: {{ include "dsmr2mqtt.fullname" . }}-openbao-mqtt
+    creationPolicy: Owner
+  data:
+    - secretKey: mqtt_password
+      remoteRef:
+        key: {{ $o.mqttPassword.key | quote }}
+        property: {{ $o.mqttPassword.property | quote }}
+---
+{{- end }}
+{{- if include "dsmr2mqtt.openbaoTls" . }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}-openbao-tls
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ $o.refreshInterval }}
+  secretStoreRef:
+    {{- include "dsmr2mqtt.secretStore" . | nindent 4 }}
+  target:
+    name: {{ include "dsmr2mqtt.fullname" . }}-openbao-tls
+    creationPolicy: Owner
+  data:
+    - secretKey: ca.crt
+      remoteRef:
+        key: {{ $o.tls.key | quote }}
+        property: {{ $o.tls.caProperty | quote }}
+    {{- if .Values.mqtt.tls.clientCertificate }}
+    - secretKey: tls.crt
+      remoteRef:
+        key: {{ $o.tls.key | quote }}
+        property: {{ $o.tls.certProperty | quote }}
+    - secretKey: tls.key
+      remoteRef:
+        key: {{ $o.tls.key | quote }}
+        property: {{ $o.tls.keyProperty | quote }}
+    {{- end }}
+{{- end }}
+{{- end }}

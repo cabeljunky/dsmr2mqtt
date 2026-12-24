@@ -1,0 +1,68 @@
+{{- /* A release made before these values existed (helm upgrade --reuse-values) lacks them: the defaults then */}}
+{{- $np := mergeOverwrite (dict "enabled" true "ingressFrom" list "mqttTo" list "otelTo" list "extraEgress" list) (deepCopy (.Values.networkPolicy | default dict)) }}
+{{- if $np.enabled }}
+{{- $dns := mergeOverwrite (dict "enabled" true "namespace" "kube-system" "podLabels" (dict "k8s-app" "kube-dns")) (deepCopy ($np.dns | default dict)) }}
+# Only what the program needs: in, the health port (probes, /metrics, /status); out, DNS, the MQTT broker and the
+# OpenTelemetry collector. The kubelet's probes are not held by a NetworkPolicy on the usual CNIs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "dsmr2mqtt.fullname" . }}
+  labels:
+    {{- include "dsmr2mqtt.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dsmr2mqtt.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - port: health
+          protocol: TCP
+      {{- with $np.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  egress:
+    {{- if $dns.enabled }}
+    # DNS: the broker and the collector have names
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dns.namespace }}
+          {{- with $dns.podLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- end }}
+    # The MQTT broker
+    - ports:
+        - port: {{ int .Values.mqtt.port }}
+          protocol: TCP
+      {{- with $np.mqttTo }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- with .Values.opentelemetry.endpoint }}
+    {{- $url := urlParse . }}
+    {{- $port := regexFind ":[0-9]+$" $url.host | trimPrefix ":" }}
+    {{- if not $port }}{{ $port = ternary "443" "80" (eq $url.scheme "https") }}{{ end }}
+    # The OpenTelemetry collector
+    - ports:
+        - port: {{ int $port }}
+          protocol: TCP
+      {{- with $np.otelTo }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    {{- with $np.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

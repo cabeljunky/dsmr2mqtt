@@ -1,0 +1,1215 @@
+{
+  "$schema": "https://calm.finos.org/release/1.0/meta/calm.json",
+  "unique-id": "dsmr2mqtt-architecture",
+  "name": "dsmr2mqtt",
+  "description": "Reads the telegrams of a DSMR smart meter on its P1 port, and publishes the values to an MQTT broker.",
+  "metadata": {
+    "version": "1.0.0",
+    "calm-version": "1.0",
+    "use-cases": "docs/use-cases.md",
+    "decisions": "docs/decisions.md"
+  },
+  "controls": {
+    "crc-checked": {
+      "description": "A telegram that is incomplete or has a wrong CRC is not published.",
+      "requirements": [
+        {
+          "requirement-url": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/crc-checked.requirement.json",
+          "config": {
+            "control-id": "DM-CTL-001",
+            "name": "Only whole, correct telegrams",
+            "description": "A telegram that is incomplete or has a wrong CRC is not published.",
+            "test": "src/telegram.rs",
+            "decision": "ADR-2"
+          }
+        }
+      ]
+    },
+    "same-as-dsmr-reader": {
+      "description": "Recorded telegrams of real meters give the values that dsmr-reader reads from them.",
+      "requirements": [
+        {
+          "requirement-url": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/same-as-dsmr-reader.requirement.json",
+          "config": {
+            "control-id": "DM-CTL-002",
+            "name": "Read like dsmr-reader",
+            "description": "Recorded telegrams of real meters give the values that dsmr-reader reads from them.",
+            "test": "tests/dsmr_reader.rs",
+            "decision": "ADR-9"
+          }
+        }
+      ]
+    },
+    "secure-mqtt": {
+      "description": "TLS with the system's or your own CA, client certificates, and the password from a file; a password is never logged.",
+      "requirements": [
+        {
+          "requirement-url": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/secure-mqtt.requirement.json",
+          "config": {
+            "control-id": "DM-CTL-003",
+            "name": "Secure MQTT",
+            "description": "TLS with the system's or your own CA, client certificates, and the password from a file; a password is never logged.",
+            "settings": "[mqtt] tls, ca, cert, key, password_file",
+            "decision": "ADR-6"
+          }
+        }
+      ]
+    },
+    "unprivileged-image": {
+      "description": "The image is distroless and runs as nonroot: one static binary, CA certificates and time zones, no shell or build tools.",
+      "requirements": [
+        {
+          "requirement-url": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/unprivileged-image.requirement.json",
+          "config": {
+            "control-id": "DM-CTL-004",
+            "name": "Distroless, non-root image",
+            "description": "The image is distroless and runs as nonroot: one static binary, CA certificates and time zones, no shell or build tools.",
+            "test": "tests/container-structure-test.yaml",
+            "decision": "ADR-21"
+          }
+        }
+      ]
+    },
+    "health-checks": {
+      "description": "The platform can see that it started, is not stuck, and does its job.",
+      "requirements": [
+        {
+          "requirement-url": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/health-checks.requirement.json",
+          "config": {
+            "control-id": "DM-CTL-005",
+            "name": "Health checks",
+            "description": "The platform can see that it started, is not stuck, and does its job.",
+            "test": "src/health.rs",
+            "decision": "ADR-7"
+          }
+        }
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "unique-id": "operator",
+      "node-type": "actor",
+      "name": "Operator",
+      "description": "Installs dsmr2mqtt, sets it up, and watches that it works."
+    },
+    {
+      "unique-id": "developer",
+      "node-type": "actor",
+      "name": "Developer",
+      "description": "Changes the program, and runs the tasks: build, test, check."
+    },
+    {
+      "unique-id": "smart-meter",
+      "node-type": "system",
+      "name": "Smart meter",
+      "description": "DSMR meter (Netherlands, Belgium, Luxembourg, Sweden). Its P1 port sends a telegram every second (DSMR 5) or 10 seconds."
+    },
+    {
+      "unique-id": "dsmr2mqtt",
+      "node-type": "system",
+      "name": "dsmr2mqtt",
+      "description": "This repository: one program, in Rust, that reads the meter and publishes its values.",
+      "metadata": {
+        "source": "src/"
+      }
+    },
+    {
+      "unique-id": "settings",
+      "node-type": "component",
+      "name": "Settings",
+      "description": "Works out the settings from the command line, the environment and the config file; watches the file.",
+      "metadata": {
+        "source": "src/config.rs"
+      }
+    },
+    {
+      "unique-id": "config-file",
+      "node-type": "data-asset",
+      "name": "Config file",
+      "description": "Optional TOML file with every setting. Changes apply while running.",
+      "metadata": {
+        "source": "examples/config.toml"
+      }
+    },
+    {
+      "unique-id": "meter-reader",
+      "node-type": "component",
+      "name": "Meter reader",
+      "description": "Opens the serial port (115200 baud 8N1, or 9600 baud 7E1 for DSMR 2.2 and 3.0) or a file, and cuts the stream into telegrams.",
+      "metadata": {
+        "source": "src/source.rs, src/reader.rs"
+      }
+    },
+    {
+      "unique-id": "telegram-parser",
+      "node-type": "component",
+      "name": "Telegram parser",
+      "description": "Checks the CRC and reads the values of a telegram.",
+      "metadata": {
+        "source": "src/telegram.rs, src/parser.rs, src/crc.rs"
+      }
+    },
+    {
+      "unique-id": "publisher",
+      "node-type": "component",
+      "name": "Publisher",
+      "description": "Turns the values into MQTT messages, in the dsmr-reader or the legacy format; only what changed.",
+      "metadata": {
+        "source": "src/publisher.rs"
+      }
+    },
+    {
+      "unique-id": "mqtt-client",
+      "node-type": "component",
+      "name": "MQTT client",
+      "description": "Keeps the connection to the broker, with TLS and a password when set, and reconnects by itself.",
+      "metadata": {
+        "source": "src/mqtt.rs"
+      }
+    },
+    {
+      "unique-id": "health-server",
+      "node-type": "component",
+      "name": "Health server",
+      "description": "HTTP: startup, liveness and readiness checks, a status page and Prometheus metrics.",
+      "metadata": {
+        "source": "src/health.rs, src/metrics.rs"
+      }
+    },
+    {
+      "unique-id": "otel-exporter",
+      "node-type": "component",
+      "name": "OpenTelemetry exporter",
+      "description": "Sends the metrics, and optionally the log, to a collector over OTLP/HTTP.",
+      "metadata": {
+        "source": "src/otel.rs, src/logging.rs"
+      }
+    },
+    {
+      "unique-id": "mqtt-broker",
+      "node-type": "service",
+      "name": "MQTT broker",
+      "description": "Mosquitto or another MQTT 3.1.1 broker. Not part of this repository."
+    },
+    {
+      "unique-id": "home-automation",
+      "node-type": "system",
+      "name": "Home automation",
+      "description": "Home Assistant, dsmr-reader, Node-RED or anything else that reads the topics."
+    },
+    {
+      "unique-id": "container-platform",
+      "node-type": "system",
+      "name": "Container platform",
+      "description": "Docker, Podman or Kubernetes: runs the image, restarts it, and asks the health checks.",
+      "metadata": {
+        "source": "compose.yaml, examples/kubernetes/"
+      }
+    },
+    {
+      "unique-id": "prometheus",
+      "node-type": "service",
+      "name": "Prometheus",
+      "description": "Reads /metrics. Optional."
+    },
+    {
+      "unique-id": "otel-collector",
+      "node-type": "service",
+      "name": "OpenTelemetry collector",
+      "description": "Receives OTLP over HTTP and passes it on. Optional."
+    },
+    {
+      "unique-id": "container-image",
+      "node-type": "data-asset",
+      "name": "Container image",
+      "description": "Distroless and non-root, like a Docker Hardened Image: scratch with one static binary from Alpine, running as nonroot in group dialout; for amd64, arm64 and arm/v7 (Raspberry Pi 2 to 5).",
+      "metadata": {
+        "source": "Containerfile"
+      }
+    },
+    {
+      "unique-id": "binaries",
+      "node-type": "data-asset",
+      "name": "Release binaries",
+      "description": "Static binaries for every machine of amd64, arm64 and arm/v7, and for the CPU of each Raspberry Pi 2, 3, 4 and 5; in each GitHub release with SHA256SUMS.",
+      "metadata": {
+        "source": "scripts/build.sh, the stage binary of the Containerfile"
+      }
+    },
+    {
+      "unique-id": "helm-chart",
+      "node-type": "data-asset",
+      "name": "Helm chart",
+      "description": "charts/dsmr2mqtt: the Deployment, ConfigMap, Secret, Service and NetworkPolicy from values, and ExternalSecrets for OpenBao; published with every release.",
+      "metadata": {
+        "source": "charts/dsmr2mqtt"
+      }
+    },
+    {
+      "unique-id": "openbao",
+      "node-type": "service",
+      "name": "OpenBao",
+      "description": "Optional: OpenBao or Vault, with the MQTT password and certificates; the External Secrets Operator reads them into Secrets.",
+      "metadata": {
+        "source": "charts/dsmr2mqtt/templates/openbao.yaml"
+      }
+    },
+    {
+      "unique-id": "checks",
+      "node-type": "component",
+      "name": "Tests",
+      "description": "Unit tests, tests on recorded telegrams, tests of the scripts with fakes, the chart test, and the image and binary tests.",
+      "metadata": {
+        "source": "src/, tests/"
+      }
+    },
+    {
+      "unique-id": "tasks",
+      "node-type": "component",
+      "name": "Tasks and scripts",
+      "description": "task <name> starts a script; a script that misses a tool runs in the devcontainer.",
+      "metadata": {
+        "source": "Taskfile.yml, scripts/"
+      }
+    },
+    {
+      "unique-id": "devcontainer",
+      "node-type": "system",
+      "name": "Devcontainer",
+      "description": "A Docker Hardened Image of Debian with Rust, the pinned tools of scripts/tools.txt and QEMU, with a broker next to it.",
+      "metadata": {
+        "source": "compose.yaml, .devcontainer/"
+      }
+    },
+    {
+      "unique-id": "github-actions",
+      "node-type": "service",
+      "name": "GitHub Actions",
+      "description": "validate, names, build and versions: the checks of every pull request; every merge to main is a release, yyyymm.index, with the binaries.",
+      "metadata": {
+        "source": ".github/workflows/"
+      }
+    },
+    {
+      "unique-id": "image-registry",
+      "node-type": "service",
+      "name": "Container registry",
+      "description": "ghcr.io, or the registry in IMAGE_REPOSITORY: the published images, one for amd64, arm64 and arm/v7."
+    },
+    {
+      "unique-id": "artifact-registry",
+      "node-type": "service",
+      "name": "Artifact registry",
+      "description": "Optional: a company mirror of Docker Hub, dhi.io, the Alpine and Debian packages, crates.io and the tools, used instead of them by the builds.",
+      "metadata": {
+        "source": "REGISTRY_*, ALPINE_MIRROR, DEBIAN_MIRROR, CARGO_REGISTRY_MIRROR (docs/building.md#artifact-registry)"
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "dsmr2mqtt-parts",
+      "description": "What it consists of.",
+      "relationship-type": {
+        "composed-of": {
+          "container": "dsmr2mqtt",
+          "nodes": [
+            "settings",
+            "meter-reader",
+            "telegram-parser",
+            "publisher",
+            "mqtt-client",
+            "health-server",
+            "otel-exporter"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "platform-runs",
+      "description": "Runs the image, with the serial device passed in.",
+      "relationship-type": {
+        "deployed-in": {
+          "container": "container-platform",
+          "nodes": [
+            "dsmr2mqtt"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "operator-configures",
+      "description": "Writes the config file, or sets options and DSMR_* variables.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "operator",
+          "nodes": [
+            "config-file"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "operator-deploys",
+      "description": "docker compose up, or kubectl apply.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "operator",
+          "nodes": [
+            "container-platform"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "operator-installs-chart",
+      "description": "helm install, helm upgrade with values.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "operator",
+          "nodes": [
+            "helm-chart"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "chart-deploys-image",
+      "description": "A Deployment of the image of the release, with the probes and the serial device.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "helm-chart"
+          },
+          "destination": {
+            "node": "container-platform"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "chart-writes-config",
+      "description": "The config file as a ConfigMap, from the values.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "helm-chart"
+          },
+          "destination": {
+            "node": "config-file"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "platform-reads-openbao",
+      "description": "The External Secrets Operator reads the password and certificates (Kubernetes auth); the pod of the program does not reach OpenBao.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "container-platform"
+          },
+          "destination": {
+            "node": "openbao"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "developer-changes",
+      "description": "Changes the code.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "developer",
+          "nodes": [
+            "dsmr2mqtt"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "settings-reads-config",
+      "description": "Reads the file at the start, and again every 2 seconds.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "settings"
+          },
+          "destination": {
+            "node": "config-file"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "reader-reads-meter",
+      "description": "Serial P1 port: 115200 baud 8N1, or 9600 baud 7E1 (DSMR 2.2, 3.0); read only.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "meter-reader"
+          },
+          "destination": {
+            "node": "smart-meter"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "reader-gives-telegram",
+      "description": "A complete telegram, from / to !.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "meter-reader"
+          },
+          "destination": {
+            "node": "telegram-parser"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "parser-gives-values",
+      "description": "The values of a telegram that passed the CRC check.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "telegram-parser"
+          },
+          "destination": {
+            "node": "publisher"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "parser-reports-health",
+      "description": "Counts, the last telegram and its values.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "telegram-parser"
+          },
+          "destination": {
+            "node": "health-server"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "publisher-sends",
+      "description": "MQTT messages: topic and value.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "publisher"
+          },
+          "destination": {
+            "node": "mqtt-client"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "mqtt-publishes",
+      "description": "MQTT 3.1.1; TLS and user/password when set. Subscribes to homeassistant/status.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "mqtt-client"
+          },
+          "destination": {
+            "node": "mqtt-broker"
+          }
+        }
+      },
+      "protocol": "TCP"
+    },
+    {
+      "unique-id": "automation-subscribes",
+      "description": "Subscribes to dsmr/#, and announces itself on homeassistant/status.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "home-automation"
+          },
+          "destination": {
+            "node": "mqtt-broker"
+          }
+        }
+      },
+      "protocol": "TCP"
+    },
+    {
+      "unique-id": "settings-restarts-mqtt",
+      "description": "A new connection when the MQTT settings change.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "settings"
+          },
+          "destination": {
+            "node": "mqtt-client"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "settings-reopens-meter",
+      "description": "Opens another device when it changes.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "settings"
+          },
+          "destination": {
+            "node": "meter-reader"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "settings-configures-publisher",
+      "description": "Prefix, format and time zone.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "settings"
+          },
+          "destination": {
+            "node": "publisher"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "settings-configures-observability",
+      "description": "Address of the health checks, and the OpenTelemetry export.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "settings"
+          },
+          "destination": {
+            "node": "otel-exporter"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "platform-probes",
+      "description": "GET /startupz, /livez and /readyz on port 8080.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "container-platform"
+          },
+          "destination": {
+            "node": "health-server"
+          }
+        }
+      },
+      "protocol": "HTTP"
+    },
+    {
+      "unique-id": "prometheus-scrapes",
+      "description": "GET /metrics on port 8080.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "prometheus"
+          },
+          "destination": {
+            "node": "health-server"
+          }
+        }
+      },
+      "protocol": "HTTP"
+    },
+    {
+      "unique-id": "exporter-reads-health",
+      "description": "The same measurements as /metrics.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "otel-exporter"
+          },
+          "destination": {
+            "node": "health-server"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "exporter-sends",
+      "description": "OTLP/HTTP with protobuf: /v1/metrics and /v1/logs.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "otel-exporter"
+          },
+          "destination": {
+            "node": "otel-collector"
+          }
+        }
+      },
+      "protocol": "HTTP"
+    },
+    {
+      "unique-id": "checks-test-image",
+      "description": "Starts the image and checks it.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "checks"
+          },
+          "destination": {
+            "node": "container-image"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "developer-runs-tasks",
+      "description": "task build, task validate, task test, task image:build ...",
+      "relationship-type": {
+        "interacts": {
+          "actor": "developer",
+          "nodes": [
+            "tasks"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "tasks-use-devcontainer",
+      "description": "Runs cargo and the linters in the devcontainer, through Docker Compose.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "tasks"
+          },
+          "destination": {
+            "node": "devcontainer"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "devcontainer-runs-checks",
+      "description": "cargo test, clippy, container-structure-test.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "devcontainer"
+          },
+          "destination": {
+            "node": "checks"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "tasks-build-image",
+      "description": "docker build -f Containerfile",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "tasks"
+          },
+          "destination": {
+            "node": "container-image"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "tasks-build-binaries",
+      "description": "task build: the binaries, from the Alpine stage of the image",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "tasks"
+          },
+          "destination": {
+            "node": "binaries"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "image-build-uses-mirror",
+      "description": "Base images, Alpine packages and crates, when the mirrors are set.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "tasks"
+          },
+          "destination": {
+            "node": "artifact-registry"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "actions-run-tasks",
+      "description": "The same tasks as on a computer.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "tasks"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-push-image",
+      "description": "Pushes one image for amd64, arm64 and arm/v7.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "image-registry"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "actions-push-chart",
+      "description": "Pushes the chart as OCI artifact, <version>.0.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "image-registry"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "platform-pulls-image",
+      "description": "Pulls the image it runs.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "container-platform"
+          },
+          "destination": {
+            "node": "image-registry"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "flow-telegram",
+      "name": "A telegram to MQTT",
+      "description": "What happens to every telegram.",
+      "metadata": {
+        "use-cases": [
+          "UC-1",
+          "UC-2",
+          "UC-3"
+        ],
+        "decisions": [
+          "ADR-2",
+          "ADR-3",
+          "ADR-18"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "reader-reads-meter",
+          "sequence-number": 1,
+          "description": "A telegram, every 1 or 10 seconds",
+          "direction": "destination-to-source"
+        },
+        {
+          "relationship-unique-id": "reader-gives-telegram",
+          "sequence-number": 2,
+          "description": "Complete, from / to !"
+        },
+        {
+          "relationship-unique-id": "parser-gives-values",
+          "sequence-number": 3,
+          "description": "CRC right: the values"
+        },
+        {
+          "relationship-unique-id": "parser-reports-health",
+          "sequence-number": 4,
+          "description": "Counted; ready"
+        },
+        {
+          "relationship-unique-id": "publisher-sends",
+          "sequence-number": 5,
+          "description": "Only values that changed"
+        },
+        {
+          "relationship-unique-id": "mqtt-publishes",
+          "sequence-number": 6,
+          "description": "Retained messages"
+        },
+        {
+          "relationship-unique-id": "automation-subscribes",
+          "sequence-number": 7,
+          "description": "Delivered to the subscribers",
+          "direction": "destination-to-source"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-ha-online",
+      "name": "Home Assistant starts again",
+      "description": "Everything is sent again, so it knows every value at once.",
+      "metadata": {
+        "use-cases": [
+          "UC-2"
+        ],
+        "decisions": [
+          "ADR-3"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "automation-subscribes",
+          "sequence-number": 1,
+          "description": "online on homeassistant/status"
+        },
+        {
+          "relationship-unique-id": "mqtt-publishes",
+          "sequence-number": 2,
+          "description": "The broker passes it on",
+          "direction": "destination-to-source"
+        },
+        {
+          "relationship-unique-id": "publisher-sends",
+          "sequence-number": 3,
+          "description": "At the next telegram: every value"
+        },
+        {
+          "relationship-unique-id": "mqtt-publishes",
+          "sequence-number": 4,
+          "description": "Every topic"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-config-change",
+      "name": "A change of the config file",
+      "description": "Only the parts whose settings changed start again; a file with a mistake changes nothing.",
+      "metadata": {
+        "use-cases": [
+          "UC-4"
+        ],
+        "decisions": [
+          "ADR-4"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "operator-configures",
+          "sequence-number": 1,
+          "description": "Changes config.toml"
+        },
+        {
+          "relationship-unique-id": "settings-reads-config",
+          "sequence-number": 2,
+          "description": "Seen within 2 seconds; checked"
+        },
+        {
+          "relationship-unique-id": "settings-restarts-mqtt",
+          "sequence-number": 3,
+          "description": "MQTT settings changed: a new connection"
+        },
+        {
+          "relationship-unique-id": "settings-reopens-meter",
+          "sequence-number": 4,
+          "description": "Device changed: opened"
+        },
+        {
+          "relationship-unique-id": "settings-configures-publisher",
+          "sequence-number": 5,
+          "description": "Format or topics changed: every value again"
+        },
+        {
+          "relationship-unique-id": "settings-configures-observability",
+          "sequence-number": 6,
+          "description": "Health address or export changed: started again"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-probes",
+      "name": "Health checks",
+      "description": "How a container platform knows that it works.",
+      "metadata": {
+        "use-cases": [
+          "UC-6"
+        ],
+        "decisions": [
+          "ADR-7"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "operator-deploys",
+          "sequence-number": 1,
+          "description": "Deploys the image"
+        },
+        {
+          "relationship-unique-id": "platform-pulls-image",
+          "sequence-number": 2,
+          "description": "Pulls it"
+        },
+        {
+          "relationship-unique-id": "platform-runs",
+          "sequence-number": 3,
+          "description": "Starts it"
+        },
+        {
+          "relationship-unique-id": "platform-probes",
+          "sequence-number": 4,
+          "description": "/startupz until started"
+        },
+        {
+          "relationship-unique-id": "platform-probes",
+          "sequence-number": 5,
+          "description": "/livez: restart when stuck"
+        },
+        {
+          "relationship-unique-id": "platform-probes",
+          "sequence-number": 6,
+          "description": "/readyz: MQTT connected and telegrams arriving"
+        },
+        {
+          "relationship-unique-id": "prometheus-scrapes",
+          "sequence-number": 7,
+          "description": "/metrics"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-telemetry",
+      "name": "Export to OpenTelemetry",
+      "description": "Metrics and the log to a collector.",
+      "metadata": {
+        "use-cases": [
+          "UC-7"
+        ],
+        "decisions": [
+          "ADR-8"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "parser-reports-health",
+          "sequence-number": 1,
+          "description": "Counts and the latest values"
+        },
+        {
+          "relationship-unique-id": "exporter-reads-health",
+          "sequence-number": 2,
+          "description": "Every interval: the measurements"
+        },
+        {
+          "relationship-unique-id": "exporter-sends",
+          "sequence-number": 3,
+          "description": "POST /v1/metrics; with logs on also /v1/logs"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-build",
+      "name": "Build and check the image",
+      "description": "From a change to an image that is ready to run, with only Docker on the computer.",
+      "metadata": {
+        "use-cases": [
+          "UC-1",
+          "UC-8",
+          "UC-10",
+          "UC-11"
+        ],
+        "decisions": [
+          "ADR-1",
+          "ADR-9",
+          "ADR-21",
+          "ADR-23",
+          "ADR-27"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "developer-changes",
+          "sequence-number": 1,
+          "description": "Changes the code"
+        },
+        {
+          "relationship-unique-id": "developer-runs-tasks",
+          "sequence-number": 2,
+          "description": "task validate and task test"
+        },
+        {
+          "relationship-unique-id": "tasks-use-devcontainer",
+          "sequence-number": 3,
+          "description": "In the devcontainer, when a tool is missing"
+        },
+        {
+          "relationship-unique-id": "devcontainer-runs-checks",
+          "sequence-number": 4,
+          "description": "Lint, tests, model"
+        },
+        {
+          "relationship-unique-id": "developer-runs-tasks",
+          "sequence-number": 5,
+          "description": "task image:build and test:container"
+        },
+        {
+          "relationship-unique-id": "tasks-build-image",
+          "sequence-number": 6,
+          "description": "Builds the image"
+        },
+        {
+          "relationship-unique-id": "checks-test-image",
+          "sequence-number": 7,
+          "description": "Distroless, nonroot, probes, metrics"
+        },
+        {
+          "relationship-unique-id": "tasks-build-binaries",
+          "sequence-number": 8,
+          "description": "task build: a static binary for every Raspberry Pi"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-release",
+      "name": "A release",
+      "description": "A pull request is checked; every merge to main is a release.",
+      "metadata": {
+        "use-cases": [
+          "UC-10",
+          "UC-11",
+          "UC-12",
+          "UC-13",
+          "UC-14",
+          "UC-16"
+        ],
+        "decisions": [
+          "ADR-15",
+          "ADR-17",
+          "ADR-22",
+          "ADR-24",
+          "ADR-25",
+          "ADR-26"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "developer-changes",
+          "sequence-number": 1,
+          "description": "A pull request"
+        },
+        {
+          "relationship-unique-id": "actions-run-tasks",
+          "sequence-number": 2,
+          "description": "validate, names; the binaries and the image for amd64, arm64, arm/v7"
+        },
+        {
+          "relationship-unique-id": "tasks-use-devcontainer",
+          "sequence-number": 3,
+          "description": "In the devcontainer"
+        },
+        {
+          "relationship-unique-id": "image-build-uses-mirror",
+          "sequence-number": 4,
+          "description": "Sources from the artifact registry, if set"
+        },
+        {
+          "relationship-unique-id": "actions-run-tasks",
+          "sequence-number": 5,
+          "description": "scripts/version.sh next"
+        },
+        {
+          "relationship-unique-id": "actions-push-image",
+          "sequence-number": 6,
+          "description": "The next yyyymm.index to IMAGE_REPOSITORY: :202612.0 and :latest"
+        },
+        {
+          "relationship-unique-id": "actions-push-chart",
+          "sequence-number": 7,
+          "description": "The chart: oci://.../charts/dsmr2mqtt:202612.0.0"
+        },
+        {
+          "relationship-unique-id": "platform-pulls-image",
+          "sequence-number": 8,
+          "description": "Pulls the new version"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-helm",
+      "name": "Install with Helm",
+      "description": "An operator installs or changes dsmr2mqtt with the Helm chart.",
+      "metadata": {
+        "use-cases": [
+          "UC-13"
+        ],
+        "decisions": [
+          "ADR-4",
+          "ADR-17",
+          "ADR-19",
+          "ADR-20"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "operator-installs-chart",
+          "sequence-number": 1,
+          "description": "helm install, or helm upgrade of a value"
+        },
+        {
+          "relationship-unique-id": "chart-writes-config",
+          "sequence-number": 2,
+          "description": "The config file in a ConfigMap"
+        },
+        {
+          "relationship-unique-id": "platform-reads-openbao",
+          "sequence-number": 3,
+          "description": "If set: password and certificates from OpenBao, into Secrets"
+        },
+        {
+          "relationship-unique-id": "chart-deploys-image",
+          "sequence-number": 4,
+          "description": "One pod on the node with the P1 cable"
+        },
+        {
+          "relationship-unique-id": "platform-pulls-image",
+          "sequence-number": 5,
+          "description": "The image of the release"
+        },
+        {
+          "relationship-unique-id": "platform-probes",
+          "sequence-number": 6,
+          "description": "Started, live, ready"
+        }
+      ]
+    }
+  ],
+  "adrs": [
+    "decisions.md"
+  ]
+}

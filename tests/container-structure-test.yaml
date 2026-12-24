@@ -1,0 +1,71 @@
+# Checks of the built image with container-structure-test (https://github.com/GoogleContainerTools/container-structure-test).
+# tests/container.sh runs them, and then starts the image. The image has no shell: every command is the binary itself.
+schemaVersion: 2.0.0
+
+metadataTest:
+  entrypoint: ["/usr/local/bin/dsmr2mqtt"]
+  cmd: []
+  user: "65532:20"
+  exposedPorts: ["8080"]
+
+fileExistenceTests:
+  - name: binary
+    path: /usr/local/bin/dsmr2mqtt
+    shouldExist: true
+    permissions: "-rwxr-xr-x"
+    uid: 0
+    gid: 0
+  - name: "distroless: no shell"
+    path: /bin/sh
+    shouldExist: false
+  - name: "distroless: no package manager"
+    path: /usr/bin/apt-get
+    shouldExist: false
+  - name: no Rust toolchain in the runtime image
+    path: /usr/local/cargo
+    shouldExist: false
+  - name: no sources in the runtime image
+    path: /src
+    shouldExist: false
+  - name: root certificates, for MQTT over TLS without a CA file
+    path: /etc/ssl/certs/ca-certificates.crt
+    shouldExist: true
+  - name: time zones, for DSMR_TIMEZONE
+    path: /usr/share/zoneinfo/Europe/Amsterdam
+    shouldExist: true
+
+fileContentTests:
+  - name: nonroot, as in the Docker Hardened Images, in group dialout
+    path: /etc/passwd
+    expectedContents: ["(?m)^nonroot:x:65532:65532:"]
+  - name: group dialout, as on Debian and Ubuntu hosts
+    path: /etc/group
+    expectedContents: ["(?m)^dialout:x:20:"]
+
+commandTests:
+  - name: "the binary runs: loader and libraries present"
+    command: /usr/local/bin/dsmr2mqtt
+    args: ["--version"]
+    expectedOutput: ["^dsmr2mqtt (dev|\\d{6}\\.\\d+)\\n$"]
+  - name: help lists the config file and environment variables
+    command: /usr/local/bin/dsmr2mqtt
+    args: ["--help"]
+    expectedOutput: ["--config", "DSMR_CONFIG", "DSMR_MQTT_TLS", "DSMR_FORMAT", "DSMR_LOG_LEVEL"]
+  - name: help lists the health and OpenTelemetry settings
+    command: /usr/local/bin/dsmr2mqtt
+    args: ["--help"]
+    expectedOutput: ["DSMR_HEALTH_LISTEN", "DSMR_OTEL_ENDPOINT", "probe"]
+  - name: a missing serial device is reported
+    command: /usr/local/bin/dsmr2mqtt
+    args: ["-d", "/dev/does-not-exist", "-m", "127.0.0.1"]
+    exitCode: 1
+    expectedError: ["/dev/does-not-exist"]
+  - name: probe fails when nothing runs
+    command: /usr/local/bin/dsmr2mqtt
+    args: ["probe", "live"]
+    exitCode: 1
+    expectedError: ["connecting to 127.0.0.1:8080"]
+  - name: probe with the health checks off
+    command: /usr/local/bin/dsmr2mqtt
+    args: ["--health-listen", "off", "probe"]
+    exitCode: 2

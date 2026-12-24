@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://json.schemastore.org/yamllint.json
+# yamllint rules (task validate -- yaml, which passes --config-file); paths below are from the root of the repo
+extends: default
+ignore: |
+  target/
+  docs/tooling/.work/
+  # Go templates, not YAML: helm lint checks them, kubeconform what they make
+  charts/*/templates/
+rules:
+  document-start: disable
+  truthy:
+    check-keys: false
+  line-length:
+    # image references with a digest are long
+    max: 160
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  braces:
+    max-spaces-inside: 1
+  indentation:
+    spaces: 2
+    indent-sequences: consistent

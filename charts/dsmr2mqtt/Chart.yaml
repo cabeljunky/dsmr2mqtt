@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://json.schemastore.org/chart.json
+apiVersion: v2
+name: dsmr2mqtt
+description: Reads a DSMR smart meter on its P1 port and publishes the values to MQTT
+type: application
+# A release sets both (docs/kubernetes.md#versions): version <yyyymm>.<index>.0, appVersion <yyyymm>.<index>
+version: 0.0.0
+appVersion: latest
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/cabeljunky/dsmr2mqtt
+sources:
+  - https://github.com/cabeljunky/dsmr2mqtt
+keywords: [dsmr, p1, smart-meter, mqtt, home-assistant]
+annotations:
+  licenses: Apache-2.0

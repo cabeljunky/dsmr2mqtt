@@ -1,0 +1,34 @@
+[package]
+name = "dsmr2mqtt"
+# Not the release version: releases are yyyymm.index, given at build time (src/lib.rs, docs/versions.md)
+version = "0.0.0"
+edition = "2024"
+# let chains (if let ... && let ...)
+rust-version = "1.88"
+description = "Read DSMR (Dutch smart meter) P1 telegrams from a serial port and publish them to an MQTT broker"
+license = "Apache-2.0"
+repository = "https://github.com/cabeljunky/dsmr2mqtt"
+readme = "README.md"
+
+[dependencies]
+anyhow = "1.0"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = { version = "0.10", features = ["serde"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+ctrlc = { version = "3.5", features = ["termination"] }
+env_logger = "0.11"
+log = "0.4"
+opentelemetry = { version = "0.33", default-features = false, features = ["metrics", "logs"] }
+opentelemetry-appender-log = { version = "0.33", default-features = false }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls", "metrics", "logs"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["metrics", "logs"] }
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
+serde = { version = "1.0", features = ["derive"] }
+# No libudev: we only open a known device path, we never enumerate ports.
+serialport = { version = "4.10", default-features = false }
+toml = "1.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

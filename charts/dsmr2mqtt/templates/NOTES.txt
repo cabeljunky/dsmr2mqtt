@@ -1,0 +1,19 @@
+dsmr2mqtt {{ include "dsmr2mqtt.image" . }} reads {{ .Values.serial.device }} and publishes to {{ .Values.mqtt.host }}:{{ int .Values.mqtt.port }}.
+{{- if not .Values.nodeSelector }}
+
+Note: no nodeSelector. The pod has to run on the node with the P1 cable:
+  kubectl label node <node> dsmr2mqtt/p1=true
+  helm upgrade {{ .Release.Name }} <chart> --reuse-values --set-string 'nodeSelector.dsmr2mqtt/p1=true'
+{{- end }}
+{{- if and (not .Values.serial.privileged) (not .Values.serial.deviceResource) }}
+
+Note: neither serial.privileged nor serial.deviceResource is set. Most container runtimes then refuse to open the
+device ("Operation not permitted"); see docs/kubernetes.md#the-serial-device.
+{{- end }}
+
+Status and metrics:
+  kubectl -n {{ .Release.Namespace }} port-forward deploy/{{ include "dsmr2mqtt.fullname" . }} {{ int .Values.health.port }}
+  curl localhost:{{ int .Values.health.port }}/status
+
+Ready means: connected to MQTT, and a telegram within {{ int .Values.health.telegramTimeout }} s. Test that it runs:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

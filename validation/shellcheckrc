@@ -1,0 +1,3 @@
+# shellcheck settings (task validate -- scripts, which passes --rcfile)
+external-sources=true
+source-path=SCRIPTDIR

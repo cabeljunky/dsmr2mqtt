@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/hadolint/hadolint/master/contrib/hadolint.json
+# hadolint rules (task validate -- docker: hadolint --config validation/hadolint.yaml)
+failure-threshold: warning
+ignored:
+  # the base images are build arguments, pinned by digest in versions.env
+  - DL3006
+  # Debian packages follow the base image, which is pinned by digest; a version per package breaks at every Debian update
+  - DL3008
+  # Alpine packages follow the pinned Alpine release; a version per package breaks the build at every Alpine update
+  - DL3018

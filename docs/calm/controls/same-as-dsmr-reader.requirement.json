@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cabeljunky/dsmr2mqtt/main/docs/calm/controls/same-as-dsmr-reader.requirement.json",
+  "title": "Read like dsmr-reader",
+  "description": "Recorded telegrams of real meters give the values that dsmr-reader reads from them.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "DM-CTL-002"
+    },
+    "name": {
+      "const": "Read like dsmr-reader"
+    },
+    "test": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "test",
+    "decision"
+  ]
+}
