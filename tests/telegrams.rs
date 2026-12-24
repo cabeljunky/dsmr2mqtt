@@ -192,7 +192,8 @@ fn legacy_format() {
     assert_eq!(m["dsmr/reading/extra_device_timestamp"], "1291890300");
     // No rate without an earlier gas reading
     assert!(!m.contains_key("dsmr/reading/extra_device_delivered_rate"));
-    assert!(first.iter().all(|m| m.retain == m.topic.contains("extra_device")), "only gas is retained");
+    let gas = |t: &str| t.contains("extra_device") || t.contains("/gas/");
+    assert!(first.iter().all(|m| m.retain == gas(&m.topic)), "only gas is retained");
 
     // Same telegram again: only the daily totals
     let again = p.messages(&d);

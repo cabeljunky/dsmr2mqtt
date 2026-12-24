@@ -22,7 +22,7 @@ title: "Container registry"
         </tr>
         <tr>
             <th>Description</th>
-            <td>ghcr.io, or the registry in IMAGE_REPOSITORY: the published images, one for amd64, arm64 and arm/v7.</td>
+            <td>ghcr.io, or the registry in IMAGE_REPOSITORY: one multi-arch image of each release for amd64, arm64 and arm/v7, with the SBOM, provenance, signatures and VEX attestations of each.</td>
         </tr>
         <tr>
             <th>Node Type</th>

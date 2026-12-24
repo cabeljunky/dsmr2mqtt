@@ -38,6 +38,27 @@ How: [Topics](topics.md). Design: ADR-3.
 - `tests/dsmr_reader.rs`: "fn values_match_dsmr_reader"
 - `src/publisher.rs`: "fn reconfigure_resends_with_new_settings"
 
+## UC-18: Every sensor of Home Assistant's DSMR Reader gets its value
+
+I add Home Assistant's DSMR Reader integration, and its sensors of gas, of today and of the quarter-hour peak show values,
+with the right units, without a template of my own.
+
+How: [Topics](topics.md#home-assistant). Design: ADR-3, ADR-30.
+
+- `src/publisher.rs`: "fn gas_consumption_as_dsmr_reader"
+- `src/publisher.rs`: "fn day_consumption_per_tariff"
+- `src/publisher.rs`: "fn quarter_hour_peak_of_whole_quarters"
+- `src/publisher.rs`: "fn rejected_telegrams_are_counted"
+- `src/publisher.rs`: "fn no_tariff_without_one_from_the_meter"
+- `src/publisher.rs`: "fn gas_meter_choice"
+- `src/publisher.rs`: "fn gas_rate"
+- `src/main.rs`: "fn notes_on_settings_home_assistant_cannot_read"
+- `tests/dsmr_reader.rs`: "gas for Home Assistant"
+
+Not tested: Home Assistant itself; the topics, units and conversions were compared with the source of its DSMR Reader
+integration (`definitions.py`, `sensor.py`), and the values with the source of dsmr-reader v6. The costs and the month and year
+totals stay empty: dsmr2mqtt has no prices and no database.
+
 ## UC-3: Never a wrong value
 
 A telegram that was cut off or damaged on the cable is skipped, not published.
@@ -107,6 +128,8 @@ How: [Building](building.md#container-image). Design: ADR-21.
 
 - `tests/container-structure-test.yaml`: "distroless: no shell"
 - `tests/container-structure-test.yaml`: "distroless: no package manager"
+- `tests/container-structure-test.yaml`: "distroless: no busybox, the shell and tools of Alpine"
+- `tests/container-structure-test.yaml`: "distroless: no /lib, so no C library or apk database; the binary is static"
 - `tests/container-structure-test.yaml`: "nonroot, as in the Docker Hardened Images, in group dialout"
 - `tests/container-structure-test.yaml`: "no Rust toolchain in the runtime image"
 - `tests/container-structure-test.yaml`: "the binary runs: loader and libraries present"
@@ -134,7 +157,7 @@ How: [Building](building.md), [Development](development.md), [Tests](testing.md)
 
 - `tests/unit.sh`: "a script without its tools runs again in the devcontainer"
 - `tests/unit.sh`: "in the devcontainer a missing tool stops the script"
-- `tests/unit.sh`: "task build runs in the devcontainer service of compose.yaml"
+- `tests/unit.sh`: "task build runs in the devcontainer service of .devcontainer/compose.yaml, after compose.yaml for its .env"
 - `tests/unit.sh`: "on Linux the files keep the owner of the caller"
 - `tests/unit.sh`: "the devcontainer builds in target/linux, apart from the builds of the computer"
 - `tests/unit.sh`: "the settings of the app are no DSMR_ variables, which the program and its tests would read"
@@ -145,20 +168,26 @@ Not tested here: the image of the devcontainer; GitHub Actions builds it on ever
 
 ## UC-11: A release for my machine and my Raspberry Pi, with a version that says when
 
-Every merge to `main` is a release, `yyyymm.index`, that `dsmr2mqtt --version`, `/status` and the OpenTelemetry resource report.
+Every merge to `main` is a release, `yyyy.m.index` such as `2026.12.0`, that `dsmr2mqtt --version`, `/status` and the OpenTelemetry resource report.
 It has an image for PCs (amd64) and every Raspberry Pi 2, 3, 4 and 5: arm64 with a 64-bit OS, arm/v7 with a 32-bit one, and
 Docker picks the right one. It also has static binaries, for every machine of an architecture and for the CPU of each Pi.
 
-How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-15, ADR-21, ADR-26.
+How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-31, ADR-21, ADR-26, ADR-28.
 
 - `tests/unit.sh`: "task build makes static binaries of both Raspberry Pi OS variants"
 - `tests/unit.sh`: "task build makes binaries for the CPU of a Raspberry Pi 2, 3, 4 and 5, for the OS variants they have"
 - `tests/unit.sh`: "the binary of a Raspberry Pi 5 is built for its Cortex-A76"
 - `tests/unit.sh`: "the binary of a Raspberry Pi 2 is built for its Cortex-A7, 32-bit"
+- `tests/unit.sh`: "the arm64 binaries are built on arm64, where the linker has the fix of the Cortex-A53"
+- `tests/unit.sh`: "the armv7 binaries are built for arm/v7, cross-compiled on the build machine"
+- `tests/unit.sh`: "the build stage of arm64 runs on arm64, that of amd64 and arm/v7 on the build machine"
+- `tests/unit.sh`: "task build -- arm64 makes only the arm64 binaries, for a runner of that architecture"
+- `tests/unit.sh`: "task build -- amd64 armv7 makes the others"
 - `tests/binaries.sh`: "every binary starts on a model of the CPU of its Raspberry Pi"
 - `tests/binaries.sh`: "a binary for every Raspberry Pi 2, 3, 4 and 5"
-- `tests/unit.sh`: "the image of each architecture is pushed with its own tag"
-- `tests/unit.sh`: "one tag for the three architectures, and latest"
+- `tests/unit.sh`: "in GitHub Actions a release publishes to ghcr.io of the repository"
+- `tests/unit.sh`: "a repository of ENV_FILE wins over ghcr.io"
+- `tests/unit.sh`: "outside GitHub Actions nothing is published without IMAGE_REPOSITORY"
 - `tests/unit.sh`: "the index starts at 0"
 - `tests/unit.sh`: "numbers, not text: 10 after 9"
 - `src/main.rs`: "fn version_is_dev_or_a_release"
@@ -166,7 +195,9 @@ How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-15, A
 
 Not tested: a real Raspberry Pi. The binaries start on QEMU models of the CPU of each Pi; QEMU has no 32-bit model of the
 Cortex-A53, A72 or A76, so the rpi3/4/5-armv7 ones start on its ARMv8 model `max`. The arm/v7 image is tested under QEMU,
-the arm64 one on an arm64 runner. The Raspberry Pi Zero and 1 (arm/v6) have nothing. The steps that tag and release only
+the arm64 one on an arm64 runner. That the arm64 binaries are linked with the fix of the Cortex-A53 erratum is not checked
+in them: it only changes code at a few addresses, and no test hits the erratum. The Raspberry Pi Zero and 1 (arm/v6) have
+nothing. The steps that tag and release only
 run on `main`.
 
 ## UC-12: Get everything through my own registry
@@ -224,7 +255,7 @@ How: [Versions](versions.md). Design: ADR-25.
 - `tests/unit.sh`: "the image is built from the pinned base images"
 - `tests/unit.sh`: "versions.sh update rust writes rust-toolchain.toml"
 - `tests/unit.sh`: "versions.sh update alpine pins the image by digest"
-- `tests/unit.sh`: "versions.sh update devcontainer pins the base by digest, also in compose.yaml"
+- `tests/unit.sh`: "versions.sh update devcontainer pins the base by digest, also in .devcontainer/compose.yaml"
 - `tests/unit.sh`: "the pins agree after an update"
 - `tests/unit.sh`: "a Containerfile with other versions"
 - `tests/unit.sh`: "an image with another Rust than rust-toolchain.toml"
@@ -252,7 +283,45 @@ How: [Rules of main](../CONTRIBUTING.md#rules-of-main), [Names](../CONTRIBUTING.
 
 - `tests/unit.sh`: "the ruleset of main requires the checks of every pull request"
 - `tests/unit.sh`: "the job checks waits for every other job of the build"
+- `tests/unit.sh`: "task github:rulesets updates a ruleset of the same name"
+- `tests/unit.sh`: "task github:rulesets creates a ruleset that is not there yet"
+- `tests/unit.sh`: "task github:rulesets -- owner/repo sets those of another repository"
 - `tests/unit.sh`: "names: $want for $branch, $title"
 - `tests/names.sh`: "Conventional Commits"
 
-Not tested: the rulesets on GitHub itself. They are files here, and somebody has to import them after every change.
+Not tested: the rulesets on GitHub itself, and `scripts/rulesets.sh` against the real API (the tests use a fake `gh`).
+After a change of a file, an admin runs `task github:rulesets`.
+
+## UC-17: Know what is in the image, where it comes from, and which findings do not apply
+
+`docker pull` of a release gives the image of my platform from one multi-arch tag: the very image that was tested, not a
+build of the same sources after the test. Its SBOM lists the crates in the binary, its
+provenance says how it was built, and a signed VEX says which findings of a scanner do not apply, and why; cosign shows that
+the release workflow of this repository made it.
+
+How: [Building](building.md#sbom-and-vex), [GitHub Actions](ci.md). Design: ADR-28, ADR-29.
+
+- `tests/unit.sh`: "the image of each architecture is built once, with its SBOM and provenance"
+- `tests/unit.sh`: "the image is built in BuildKit of the pinned image, which can attach SBOM and provenance"
+- `tests/unit.sh`: "it is built as an OCI layout in build/, from which the test and the push take it"
+- `tests/unit.sh`: "the test gets that image in Docker"
+- `tests/unit.sh`: "Docker with another image than the one that was built"
+- `tests/unit.sh`: "the index of the image is what crane pushes, so the published digest is that of the tested image"
+- `tests/unit.sh`: "the tested image is pushed as it is, by digest, without a tag of its own"
+- `tests/unit.sh`: "a push builds nothing: what was tested is what is published"
+- `tests/unit.sh`: "a push of another image than the tested one"
+- `tests/unit.sh`: "a push of a staged image of another version"
+- `tests/unit.sh`: "one multi-arch image of the three digests, as the version and latest"
+- `tests/unit.sh`: "the multi-arch image is signed"
+- `tests/unit.sh`: "the VEX is attached to the multi-arch image as a signed OpenVEX attestation"
+- `tests/unit.sh`: "and to each platform, where a scanner of one platform looks"
+- `tests/unit.sh`: "not to the attestation manifests beside the platforms"
+- `tests/unit.sh`: "outside GitHub Actions cosign can sign with a key of COSIGN_KEY"
+- `tests/unit.sh`: "the VEX of the repository is valid OpenVEX"
+- `tests/unit.sh`: "accepted: a not_affected without a reason"
+- `tests/unit.sh`: "accepted: a status that OpenVEX does not have"
+
+Not tested here: the signing without a key, which only works in GitHub Actions; the first release does it. Tested by hand
+with a local registry: each platform staged, tested and pushed with the same digest, the multi-arch image with the SBOM and provenance of each platform, the
+crates in the SBOM, the VEX attestation with a cosign key, and grype that leaves out the findings of the VEX. The truth of a
+VEX statement is not tested: it is a review.

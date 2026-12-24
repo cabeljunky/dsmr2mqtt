@@ -43,6 +43,7 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Devcontainer](nodes/devcontainer.md)
 - [GitHub Actions](nodes/github-actions.md)
 - [Container registry](nodes/image-registry.md)
+- [Sigstore](nodes/sigstore.md)
 - [Artifact registry](nodes/artifact-registry.md)
 
 ## Relationships
@@ -77,9 +78,11 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Devcontainer Runs Checks](relationships/devcontainer-runs-checks.md)
 - [Tasks Build Image](relationships/tasks-build-image.md)
 - [Tasks Build Binaries](relationships/tasks-build-binaries.md)
+- [Tasks Set Rulesets](relationships/tasks-set-rulesets.md)
 - [Image Build Uses Mirror](relationships/image-build-uses-mirror.md)
 - [Actions Run Tasks](relationships/actions-run-tasks.md)
 - [Actions Push Image](relationships/actions-push-image.md)
+- [Actions Sign With Sigstore](relationships/actions-sign-with-sigstore.md)
 - [Actions Push Chart](relationships/actions-push-chart.md)
 - [Platform Pulls Image](relationships/platform-pulls-image.md)
 

@@ -279,14 +279,14 @@
       "name": "Devcontainer",
       "description": "A Docker Hardened Image of Debian with Rust, the pinned tools of scripts/tools.txt and QEMU, with a broker next to it.",
       "metadata": {
-        "source": "compose.yaml, .devcontainer/"
+        "source": ".devcontainer/"
       }
     },
     {
       "unique-id": "github-actions",
       "node-type": "service",
       "name": "GitHub Actions",
-      "description": "validate, names, build and versions: the checks of every pull request; every merge to main is a release, yyyymm.index, with the binaries.",
+      "description": "validate, names, build and versions: the checks of every pull request; every merge to main is a release, yyyy.m.index, with the binaries.",
       "metadata": {
         "source": ".github/workflows/"
       }
@@ -295,7 +295,13 @@
       "unique-id": "image-registry",
       "node-type": "service",
       "name": "Container registry",
-      "description": "ghcr.io, or the registry in IMAGE_REPOSITORY: the published images, one for amd64, arm64 and arm/v7."
+      "description": "ghcr.io, or the registry in IMAGE_REPOSITORY: one multi-arch image of each release for amd64, arm64 and arm/v7, with the SBOM, provenance, signatures and VEX attestations of each."
+    },
+    {
+      "unique-id": "sigstore",
+      "node-type": "service",
+      "name": "Sigstore",
+      "description": "Fulcio gives cosign a short certificate for the OIDC token of the release workflow; Rekor, a public transparency log, records each signature and attestation."
     },
     {
       "unique-id": "artifact-registry",
@@ -741,6 +747,20 @@
       }
     },
     {
+      "unique-id": "tasks-set-rulesets",
+      "description": "task github:rulesets: the rulesets of .github/rulesets, through the GitHub API with the gh login of an admin; main then requires the checks of GitHub Actions",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "tasks"
+          },
+          "destination": {
+            "node": "github-actions"
+          }
+        }
+      }
+    },
+    {
       "unique-id": "image-build-uses-mirror",
       "description": "Base images, Alpine packages and crates, when the mirrors are set.",
       "relationship-type": {
@@ -771,7 +791,7 @@
     },
     {
       "unique-id": "actions-push-image",
-      "description": "Pushes one image for amd64, arm64 and arm/v7.",
+      "description": "Pushes amd64, arm64 and arm/v7 by digest with SBOM and provenance, joins them into one multi-arch image, <version> and latest, and attaches the signatures and the VEX.",
       "relationship-type": {
         "connects": {
           "source": {
@@ -783,6 +803,20 @@
         }
       },
       "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "actions-sign-with-sigstore",
+      "description": "cosign signs the image and attests the VEX without a key: the OIDC token of the workflow for a certificate of Fulcio, each signature in Rekor.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "sigstore"
+          }
+        }
+      }
     },
     {
       "unique-id": "actions-push-chart",
@@ -1109,12 +1143,12 @@
           "UC-16"
         ],
         "decisions": [
-          "ADR-15",
           "ADR-17",
           "ADR-22",
           "ADR-24",
           "ADR-25",
-          "ADR-26"
+          "ADR-26",
+          "ADR-31"
         ]
       },
       "transitions": [
@@ -1146,12 +1180,12 @@
         {
           "relationship-unique-id": "actions-push-image",
           "sequence-number": 6,
-          "description": "The next yyyymm.index to IMAGE_REPOSITORY: :202612.0 and :latest"
+          "description": "The next yyyy.m.index to IMAGE_REPOSITORY: :2026.12.0 and :latest"
         },
         {
           "relationship-unique-id": "actions-push-chart",
           "sequence-number": 7,
-          "description": "The chart: oci://.../charts/dsmr2mqtt:202612.0.0"
+          "description": "The chart: oci://.../charts/dsmr2mqtt:2026.12.0"
         },
         {
           "relationship-unique-id": "platform-pulls-image",

@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
+# The devcontainer, with a broker. An addition to ../compose.yaml, always after it:
+#
+#   docker compose --file compose.yaml --file .devcontainer/compose.yaml run --rm devcontainer <command>
+#
+# The first file makes the root of the repository the folder of the project, so Docker Compose reads the .env there (the
+# registries and mirrors) and the paths below are from the root. devcontainer.json names both files, in that order;
+# scripts/devcontainer.sh (task build, task shell, and every script that misses a tool) too.
+services:
+  devcontainer:
+    build:
+      context: .
+      dockerfile: .devcontainer/Containerfile
+      args:
+        # yamllint disable-line rule:line-length
+        BASE_IMAGE: ${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE:-devcontainers-base:2-debian13-dev@sha256:8aa22a97cb70ba84edfaba9ae4e54c858889ed9bde88eae9d814511988e9e8f7}
+        GITHUB_MIRROR: ${GITHUB_MIRROR:-https://github.com}
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-}
+        CARGO_REGISTRY_MIRROR: ${CARGO_REGISTRY_MIRROR:-}
+        RUSTUP_DIST_SERVER: ${RUSTUP_DIST_SERVER:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        HELM_MIRROR: ${HELM_MIRROR:-}
+    image: dsmr2mqtt-devcontainer
+    init: true
+    command: sleep infinity
+    working_dir: /workspaces/dsmr2mqtt
+    environment:
+      # the builds of Linux next to those of the computer, in target/linux; the cargo cache there too
+      CARGO_HOME: /workspaces/dsmr2mqtt/target/linux/cargo
+      CARGO_TARGET_DIR: /workspaces/dsmr2mqtt/target/linux
+      # task run publishes to the broker below
+      DSMR_MQTT_URL: mosquitto
+    depends_on:
+      - mosquitto
+    # the Docker of the computer: the group of its socket (scripts/devcontainer.sh sets it on Linux)
+    group_add:
+      - ${DOCKER_GID:-docker}
+    volumes:
+      - .:/workspaces/dsmr2mqtt
+      - /var/run/docker.sock:/var/run/docker.sock
+      - claude:/home/vscode/.claude
+    # To read a real meter (Linux hosts only), pass the serial device through:
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+
+  # a broker for development, without authentication
+  mosquitto:
+    # yamllint disable-line rule:line-length
+    image: docker.io/library/eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    volumes:
+      - ./.devcontainer/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+volumes:
+  # the login of Claude Code in the devcontainer; the same volume as before this file had its own folder
+  claude:
+    name: dsmr2mqtt_claude

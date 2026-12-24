@@ -3,7 +3,7 @@ apiVersion: v2
 name: dsmr2mqtt
 description: Reads a DSMR smart meter on its P1 port and publishes the values to MQTT
 type: application
-# A release sets both (docs/kubernetes.md#versions): version <yyyymm>.<index>.0, appVersion <yyyymm>.<index>
+# A release sets both to the release (docs/kubernetes.md#versions), yyyy.m.index: 2026.12.0
 version: 0.0.0
 appVersion: latest
 kubeVersion: ">=1.27.0-0"

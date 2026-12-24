@@ -159,7 +159,7 @@ Status: replaced: what is published, and the version, by ADR-15; the rest by ADR
 
 ## ADR-15: Every merge to main is a release, with the version yyyymm.index
 
-Status: accepted
+Status: replaced by ADR-31
 
 - **Why:** a version number that someone has to raise by hand is forgotten, and for a program without an API, a number that says
   when it was released tells a user more than semver does.
@@ -190,7 +190,7 @@ Status: replaced by ADR-22
 
 ## ADR-17: A Helm chart in the repository, released with the image
 
-Status: accepted
+Status: accepted; its chart version `<yyyymm>.<index>.0` is replaced by ADR-31
 
 - **Why:** on Kubernetes, settings, a Secret and the probes are values to set, not a manifest to copy and change.
 - **Choice:** `charts/dsmr2mqtt`, published as OCI artifact with every release: version `<yyyymm>.<index>.0` (a chart version
@@ -246,7 +246,7 @@ Status: accepted
 
 ## ADR-21: A distroless, non-root image from scratch, built in Alpine
 
-Status: accepted
+Status: accepted; where arm64 is built: replaced by ADR-28; how it is published: replaced by ADR-29
 
 - **Why:** asked for by the maintainer: the same requirements as the sibling repository somfy2mqtt (a distroless image), but on
   Alpine, non-root like the Docker Hardened Images, and for every Raspberry Pi 2, 3, 4 and 5.
@@ -300,7 +300,7 @@ Status: accepted
   (binaries, images, release) with one job `checks` that waits for all others, and `versions`. A pull request that only changes
   the documentation skips the builds.
 - **Other options:** require every build job (ADR-14: a skipped required check blocks the merge).
-- **Result:** the rulesets have to be imported by hand after a change. A new job of the build has to be in the `needs` of
+- **Result:** the rulesets have to be put on GitHub after a change: `task github:rulesets`, with the `gh` login of an admin. A new job of the build has to be in the `needs` of
   `checks`; `tests/unit.sh` fails until it is.
 
 ## ADR-25: Pin every version in a file, and a weekly pull request with updates
@@ -337,3 +337,89 @@ Status: accepted
 - **Other options:** always the devcontainer (ADR-12: slower in GitHub Actions); never (Rust and every linter on every computer).
 - **Result:** Docker is still the only requirement. A script may run on a Mac with the tools of the Mac: their versions can
   differ from the pinned ones.
+
+## ADR-28: arm64 is built on arm64, not cross-compiled with zig
+
+Status: accepted
+
+- **Why:** since Rust 1.100, rustc links every aarch64 Linux binary with `--fix-cortex-a53-843419`: the fix of an erratum of
+  the Cortex-A53, the CPU of the Pi 3 and Zero 2, by which some loads read a wrong address. zig cannot link with it (its `cc`
+  refuses the flag, and its linker never applies the fix by itself), so the arm64 build on an amd64 machine failed. Leaving the
+  flag out would make binaries that can go wrong on exactly the Pi 3.
+- **Choice:** the Containerfile picks the build stage by the architecture of the platform: `rust-amd64` and `rust-arm` run on
+  the build machine and cross-compile with zig, as in ADR-21; `rust-arm64` runs on arm64 and links with Alpine's gcc and
+  binutils, which apply the fix. `scripts/build.sh` gives each binary the platform of its Rust target. GitHub Actions builds
+  the arm64 binaries on an arm64 runner, the others on amd64, and one job tests them together and makes `SHA256SUMS`.
+- **Other options:** a wrapper around zig that drops the flag (the smallest change, without the fix for the Pi 3); clang and
+  lld of Alpine with an aarch64 sysroot from `apk --arch aarch64` (keeps the fix and the cross-compile, but a second toolchain
+  next to zig).
+- **Result:** on an amd64 computer the arm64 build stage runs in QEMU, which is slow: Docker Desktop has QEMU, Linux needs
+  `docker run --privileged --rm tonistiigi/binfmt --install arm64`. On an arm64 computer, such as a Mac, nothing changes. The
+  build workflow has one job more, `binaries-build`, in the `needs` of `checks` (ADR-24).
+
+## ADR-29: One multi-arch image of the tested images, with SBOM, provenance and a signed VEX
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: one multi-arch image as the result, and an SBOM and a VEX with it when it is
+  published, as the Docker Hardened Images have, so that a scanner sees what is in it and which findings do not apply. And
+  what is published is what was tested: the images are promoted, not built again.
+- **Choice:** each architecture is built once on its own runner (ADR-28), with BuildKit's SBOM and provenance
+  (`--sbom=true --provenance=mode=max`), by a BuildKit in a container (`BUILDKIT_IMAGE` of `versions.env`, which the docker
+  driver is not), as an OCI layout in `build/`. That layout is loaded into Docker for the test (with the `manifest.json` of
+  `docker save`, for Docker without the containerd image store), and the script checks that Docker has exactly that image.
+  After the test, crane pushes the bytes of the layout by digest, and checks that the registry has the tested digest. The
+  release job makes one index of the three digests, `<version>` and `latest`, which keeps the attestations of each: a tag,
+  no build. The binary is built with `cargo auditable`, so the SBOM lists the crates
+  that are in it (zig gets `-Wl,--undefined=` as `-Wl,-u,`, which it accepts). The VEX is an OpenVEX file in the repository,
+  `vex/dsmr2mqtt.openvex.json`, written by hand; cosign attaches it to the index and to each platform as a signed attestation,
+  and signs them, without a key: with the OIDC token of the workflow, logged in Sigstore's public transparency log.
+- **Other options:** a second build for the push (from BuildKit's cache the same layers, but another creation time, so
+  another digest than the tested one); one build that writes the layout and loads into Docker at the same time (BuildKit
+  0.35 then wrote an `index.json` that named another index than the one in the layout); the push before the test, and the
+  test of the pulled image (an untagged image in the registry for every failed test, and pull requests cannot push); one
+  `docker buildx build` for the three platforms on one runner (arm64 in QEMU, ADR-28); the tags
+  `<version>-<arch>` as before (three tags that nobody needs); an SBOM of the build stage (the Rust toolchain and Alpine, not
+  what is in the image); the VEX unsigned, with oras (a scanner cannot tell who wrote it); Docker Scout (a login, and not open).
+- **Result:** no `<version>-<arch>` tags any more. A release needs `id-token: write` for cosign. The VEX is only as good as
+  the review behind it: a statement says why a finding does not apply, and is changed when that is no longer true.
+  `task validate -- vex` checks its form, not its truth. `cosign verify` with the identity of the workflow shows where an image
+  comes from.
+
+## ADR-30: Every topic of dsmr-reader that Home Assistant's DSMR Reader reads
+
+Status: accepted
+
+- **Why:** a check against Home Assistant's DSMR Reader integration: its gas sensor that is on by default, its day totals and
+  its quarter-hour peak read topics that dsmr2mqtt did not send, so they stayed empty; asked for by the maintainer to fix.
+- **Choice:** keep the topics of ADR-3, and also send, from the same readings, dsmr-reader's `consumption/gas/*`,
+  `day-consumption/electricity*` and `gas`, `consumption/quarter-hour-peak-electricity/*` and `meter-stats/rejected_telegrams`,
+  computed as dsmr-reader does (read in its source, v6). Computed values go out when they change. With it, the fixes the
+  check found: no `electricity_tariff` from a meter that sends none (Home Assistant showed it as "high"); no water or other
+  meter as gas, only a gas meter or one that does not say what it is; the gas flow also with a reading without gas used (it
+  kept its old value); and a warning in the log for `format legacy` or another `topic_prefix`, which Home Assistant cannot read.
+- **Other options:** MQTT discovery of Home Assistant (a new set of topics, only for Home Assistant: ADR-3); a quarter-hour peak
+  only from Belgian meters, from their `1-0:1.4.0` (dsmr-reader computes it for every meter, from the energy); QoS 1 instead
+  of 0 (Home Assistant subscribes with 1, but a new telegram follows within seconds; the retained values stay right).
+- **Result:** more messages on the broker, some per telegram (the day totals while energy is used), some per quarter or per
+  gas reading. The costs and the month and year totals of dsmr-reader are not sent: they need its database and prices.
+
+## ADR-31: Every merge to main is a release, with the version yyyy.m.index
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: Cargo needs semver, and `yyyymm.index` is not, so the package stayed `0.0.0`, which
+  the SBOM of the image and `cargo auditable` named instead of the release; and the chart needed a version of its own,
+  `<yyyymm>.<index>.0`. One form that every tool takes: Cargo, Helm, OCI tags, GitHub releases, Renovate.
+- **Choice:** as ADR-15, with the version `yyyy.m.index`: the year, the month and an index that starts at 0 in every month,
+  `2026.12.0`, `2026.12.1`, then `2027.1.0`. The month has no leading 0: semver does not allow one, so `2027.01.0` is refused.
+  The build of a release sets the version of the package in its copy of `Cargo.toml` and `Cargo.lock` (the line after
+  `name = "dsmr2mqtt"`), and the program reports that version (`CARGO_PKG_VERSION`; `0.0.0` is `dev`): one number, no
+  `DSMR2MQTT_VERSION` beside it. The chart has the release as its version and `appVersion`. `scripts/version.sh next` only counts
+  the tags of the new form. The ruleset protects the tags of the new form and of the old one.
+- **Other options:** `yyyy.mm.index` with a leading 0 (not semver: Cargo and Helm refuse `2027.01.0`); keeping
+  `yyyymm.index` and a version of its own for Cargo and the chart (two numbers for one release); `yyyymm.index.0` (semver, but a
+  third number that says nothing).
+- **Result:** the releases `202612.0` to `202612.2` and their charts sort higher in semver than every new release: a tool that
+  takes the highest version takes them, until they are deleted. The order of the months stays right in semver (`2027.9.0` before
+  `2027.10.0`), but not as text.

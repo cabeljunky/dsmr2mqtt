@@ -251,6 +251,7 @@ fn run(args: Args) -> Result<()> {
     if let Some(w) = &watcher {
         info!("Using config file {}", w.path().display());
     }
+    home_assistant_notes(&settings).iter().for_each(|n| warn!("{n}"));
 
     let health = Arc::new(Health::new(settings.health.telegram_timeout, Instant::now()));
     // Before the rest, so that a startup probe sees it while starting
@@ -327,6 +328,7 @@ fn run(args: Args) -> Result<()> {
                     }
                     Err(rejected) => {
                         stats.rejected += 1;
+                        publisher.count_rejected();
                         health.count(|c| c.rejected += 1);
                         warn!("{rejected}, skipped");
                     }
@@ -374,6 +376,26 @@ struct Parts<'a> {
     otel: &'a mut Option<Otel>,
 }
 
+/// What Home Assistant's DSMR Reader integration cannot read with these settings: it reads kW, ISO
+/// times and retained values, under `dsmr/` only.
+fn home_assistant_notes(settings: &Settings) -> Vec<String> {
+    let mut notes = Vec::new();
+    if settings.format == Format::Legacy {
+        notes.push(
+            "format legacy: the sensors of Home Assistant's DSMR Reader show power 1000 times too high, no times, \
+             and nothing after a restart until a value changes; use format dsmr-reader for them"
+                .to_string(),
+        );
+    }
+    if settings.topic_prefix.trim_end_matches('/') != "dsmr" {
+        notes.push(format!(
+            "topic_prefix {}: Home Assistant's DSMR Reader only reads the topics under dsmr/",
+            settings.topic_prefix
+        ));
+    }
+    notes
+}
+
 /// Switch from `old` to `new` settings. A part that fails to start (e.g. a
 /// serial device that does not exist) keeps running with its old settings.
 fn apply_settings(old: &Settings, new: &Settings, parts: &mut Parts) {
@@ -402,6 +424,7 @@ fn apply_settings(old: &Settings, new: &Settings, parts: &mut Parts) {
     }
     if (&old.topic_prefix, old.format, old.timezone) != (&new.topic_prefix, new.format, new.timezone) {
         parts.publisher.reconfigure(&new.topic_prefix, new.timezone, new.format);
+        home_assistant_notes(new).iter().for_each(|n| warn!("{n}"));
     }
     parts.health.set_telegram_timeout(new.health.telegram_timeout);
     if old.health.listen != new.health.listen {
@@ -464,17 +487,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn notes_on_settings_home_assistant_cannot_read() {
+        let mut s = Settings::resolve(&Partial::default(), &Partial::default()).unwrap();
+        assert!(home_assistant_notes(&s).is_empty(), "the defaults suit Home Assistant");
+        s.format = Format::Legacy;
+        s.topic_prefix = "home/meter".into();
+        let notes = home_assistant_notes(&s);
+        assert!(notes[0].contains("format legacy") && notes[1].contains("home/meter"), "{notes:?}");
+    }
+
+    #[test]
     fn version_is_dev_or_a_release() {
         let v = dsmr2mqtt::VERSION;
-        let release = v.split_once('.').is_some_and(|(month, index)| {
-            month.len() == 6
-                && month.bytes().all(|b| b.is_ascii_digit())
-                && (1..=12).contains(&month[4..].parse::<u8>().unwrap_or(0))
-                && !index.is_empty()
-                && index.bytes().all(|b| b.is_ascii_digit())
-                && (index == "0" || !index.starts_with('0'))
-        });
-        assert!(v == "dev" || release, "version {v:?} is not dev or yyyymm.index");
+        // semver numbers: digits, no leading 0
+        let number =
+            |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && (n == "0" || !n.starts_with('0'));
+        let parts: Vec<&str> = v.split('.').collect();
+        let release = matches!(parts[..], [year, month, index]
+            if number(year) && year.len() == 4 && number(month)
+                && (1..=12).contains(&month.parse::<u8>().unwrap_or(0)) && number(index));
+        assert!(v == "dev" || release, "version {v:?} is not dev or yyyy.m.index");
     }
 
     #[test]

@@ -106,6 +106,8 @@ fn values_match_dsmr_reader() {
             assert_eq!(m["dsmr/reading/electricity_returned_1"], c.returned_1, "{f}: returned 1");
         }
         assert_eq!(m.get("dsmr/reading/extra_device_delivered").copied(), c.gas, "{f}: gas");
+        // where Home Assistant's DSMR Reader reads it
+        assert_eq!(m.get("dsmr/consumption/gas/delivered").copied(), c.gas, "{f}: gas for Home Assistant");
         if let Some(ts) = c.gas_timestamp {
             let iso = format!("{}Z", ts.replace(' ', "T"));
             assert_eq!(m["dsmr/reading/extra_device_timestamp"], iso, "{f}: gas time");

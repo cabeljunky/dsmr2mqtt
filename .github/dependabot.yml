@@ -28,7 +28,7 @@ updates:
     commit-message:
       prefix: ci
   - package-ecosystem: docker-compose
-    directory: /
+    directories: [/, /.devcontainer]
     schedule:
       interval: weekly
     commit-message:

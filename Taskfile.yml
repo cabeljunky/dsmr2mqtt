@@ -99,10 +99,30 @@ tasks:
     cmds:
       - scripts/image.sh build {{.CLI_ARGS}}
 
+  image:stage:
+    desc: "Build the image for PLATFORM once, with SBOM and provenance, as build/image-<arch>/, and load it as dsmr2mqtt:dev"
+    cmds:
+      - scripts/image.sh stage
+
   image:push:
-    desc: "Push dsmr2mqtt:dev to IMAGE_REPOSITORY as <version>-<arch>. Usage: task image:push -- <version>"
+    desc: "Push the staged image, as it was tested, to IMAGE_REPOSITORY by digest; no new build. Usage: task image:push -- <version>"
     cmds:
       - scripts/image.sh push {{.CLI_ARGS}}
+
+  image:index:
+    desc: "One multi-arch image, IMAGE_REPOSITORY:<version> and latest, of the pushed digests. Usage: task image:index -- <version>"
+    cmds:
+      - scripts/image.sh index {{.CLI_ARGS}}
+
+  image:sign:
+    desc: "Sign the multi-arch image and its platforms with cosign, and attach the VEX. Usage: task image:sign -- <version>"
+    cmds:
+      - scripts/image.sh sign {{.CLI_ARGS}}
+
+  github:rulesets:
+    desc: "Create or update the rulesets of .github/rulesets on GitHub, with your gh login. Usage: task github:rulesets -- [owner/repo]"
+    cmds:
+      - scripts/rulesets.sh apply {{.CLI_ARGS}}
 
   chart:package:
     desc: "The Helm chart of a release, for the image of IMAGE_REPOSITORY. Usage: task chart:package -- <version>"

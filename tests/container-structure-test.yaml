@@ -19,7 +19,13 @@ fileExistenceTests:
     path: /bin/sh
     shouldExist: false
   - name: "distroless: no package manager"
-    path: /usr/bin/apt-get
+    path: /sbin/apk
+    shouldExist: false
+  - name: "distroless: no busybox, the shell and tools of Alpine"
+    path: /bin/busybox
+    shouldExist: false
+  - name: "distroless: no /lib, so no C library or apk database; the binary is static"
+    path: /lib
     shouldExist: false
   - name: no Rust toolchain in the runtime image
     path: /usr/local/cargo
@@ -46,7 +52,7 @@ commandTests:
   - name: "the binary runs: loader and libraries present"
     command: /usr/local/bin/dsmr2mqtt
     args: ["--version"]
-    expectedOutput: ["^dsmr2mqtt (dev|\\d{6}\\.\\d+)\\n$"]
+    expectedOutput: ["^dsmr2mqtt (dev|\\d{4}\\.\\d{1,2}\\.\\d+)\\n$"]
   - name: help lists the config file and environment variables
     command: /usr/local/bin/dsmr2mqtt
     args: ["--help"]

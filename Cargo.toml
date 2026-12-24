@@ -1,7 +1,8 @@
 [package]
 name = "dsmr2mqtt"
-# Not the release version: releases are yyyymm.index, given at build time (src/lib.rs, docs/versions.md)
 version = "0.0.0"
+# 0.0.0 above: the build of a release sets it to the release, yyyy.m.index, which the program reports (Containerfile,
+# docs/versions.md); 0.0.0 says "dev". Keep the version on the line after the name
 edition = "2024"
 # let chains (if let ... && let ...)
 rust-version = "1.88"

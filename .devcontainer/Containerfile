@@ -1,6 +1,6 @@
 # check=skip=InvalidDefaultArgInFrom
 # The devcontainer: every tool of the scripts (scripts/tools.txt), the Rust of rust-toolchain.toml, and QEMU for the
-# binaries of task build (which are built in the Alpine stage of ../Containerfile), on a Docker Hardened Image (ADR-23). compose.yaml gives BASE_IMAGE from versions.env
+# binaries of task build (which are built in the Alpine stage of ../Containerfile), on a Docker Hardened Image (ADR-23). .devcontainer/compose.yaml gives BASE_IMAGE from versions.env
 # and .env: REGISTRY_DHI_IO/DEVCONTAINER_BASE. The Docker of the computer is used through its socket.
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
@@ -45,7 +45,7 @@ RUN if [ -n "$PIP_INDEX_URL" ]; then export PIP_INDEX_URL; else unset PIP_INDEX_
  && rm -rf /tmp/tools
 
 # Rust, at the version of rust-toolchain.toml, with its components and targets. Any user can run it: the toolchain is only
-# read. The cargo cache and the build output are in the workspace (compose.yaml: target/linux), so a build of the
+# read. The cargo cache and the build output are in the workspace (.devcontainer/compose.yaml: target/linux), so a build of the
 # devcontainer does not mix with one of the computer.
 ENV RUSTUP_HOME=/usr/local/rustup \
     PATH=/usr/local/cargo/bin:$PATH \
@@ -72,7 +72,7 @@ RUN install -d -m 0755 /workspaces/.cargo \
 # By name, not uid:gid: with a group given, Docker drops the supplementary groups (docker, dialout)
 USER vscode
 
-# Claude Code, with its native installer. Not pinned: it updates itself. ~/.claude is a volume (compose.yaml), so the login
+# Claude Code, with its native installer. Not pinned: it updates itself. ~/.claude is a volume (.devcontainer/compose.yaml), so the login
 # and the settings stay when the devcontainer is made again.
 ENV PATH=/home/vscode/.local/bin:$PATH
 RUN curl -fsSL https://claude.ai/install.sh | bash \

@@ -10,6 +10,7 @@ task build                        # the Raspberry Pi binaries: linux-arm64, linu
 task build -- rpi4-arm64          # one: for the Cortex-A72 of a Pi 4, on Raspberry Pi OS 64-bit
 task build -- host                # for the machine that runs Docker
 task build -- all                 # all of them, and linux-amd64
+task build -- arm64               # every binary of one architecture: amd64, arm64 or armv7
 task test:binaries                # start each one on a QEMU model of the CPU of its Pi
 ```
 
@@ -28,7 +29,7 @@ They go to `build/dsmr2mqtt-<name>`:
 The `rpi*` ones are made for the CPU of that board and may not run on an older one: the `rpi5` ones need ARMv8.2, which a Pi 3
 or 4 does not have. `uname -m` on the Pi says which OS you have: `aarch64` (64-bit) or `armv7l` (32-bit).
 
-`VERSION=202612.0 task build` puts a release version in them; otherwise they say `dev`.
+`VERSION=2026.12.0 task build` puts a release version in them; otherwise they say `dev`.
 
 ## With Rust on your computer
 
@@ -58,11 +59,52 @@ an allowlist (`.dockerignore`): `Cargo.toml`, `Cargo.lock`, `src/` and `certs/ca
 | `linux/arm64` | Raspberry Pi 3, 4 and 5 with a 64-bit OS |
 | `linux/arm/v7` | Raspberry Pi 2, 3, 4 and 5 with a 32-bit OS |
 
-Every stage but the last runs on the build machine; another architecture is cross-compiled with zig as the C compiler, so the
-build needs no QEMU. The test of another architecture does: Docker Desktop has it; on Linux
-`docker run --privileged --rm tonistiigi/binfmt --install arm,arm64`.
+amd64 and arm/v7 are cross-compiled on the build machine, with zig as the C compiler and linker. arm64 is built on arm64
+(ADR-28): zig cannot link with the fix of the Cortex-A53 erratum (Pi 3, Zero 2) that Rust asks for, Alpine's gcc can. On an
+arm64 computer that is native; on an amd64 one its build stage runs in QEMU, which takes a while. The test of another
+architecture also needs QEMU: Docker Desktop has it; on Linux `docker run --privileged --rm tonistiigi/binfmt --install arm,arm64`.
 
-`task image:push -- <version>` pushes `dsmr2mqtt:dev` to `IMAGE_REPOSITORY` as `<version>-<arch>`; released images for all three
+## SBOM and VEX
+
+A release publishes one multi-arch image of the images that were tested (ADR-29): each platform is built once, tested, and
+pushed as it is. Each platform is pushed by digest with an SBOM (SPDX, made by BuildKit) and
+its provenance (SLSA); the release joins the three into `<version>` and `latest`, signs the image and each platform with
+cosign, and attaches the VEX of [`vex/dsmr2mqtt.openvex.json`](../vex/dsmr2mqtt.openvex.json) to each.
+
+```sh
+task image:stage                  # PLATFORM, once, with SBOM and provenance: build/image-<arch>/, and dsmr2mqtt:dev
+task test:container               # the test of that image
+task image:push -- <version>      # that image as it is, by digest: no new build (VERSION=<version> at the stage)
+task image:index -- <version>     # the three digests as <version> and latest
+task image:sign -- <version>      # cosign: sign, and attach the VEX (COSIGN_KEY outside GitHub Actions)
+```
+
+Outside GitHub Actions, sign with a key of your own: `cosign generate-key-pair`, then `COSIGN_KEY=cosign.key`. A test that
+should not be in Sigstore's public log also needs `COSIGN_ARGS="--signing-config <file>"`, with the file of
+`cosign signing-config create` (no transparency log); verify it with `--key cosign.pub --insecure-ignore-tlog=true`.
+
+To look at a published image:
+
+```sh
+docker buildx imagetools inspect ghcr.io/<owner>/dsmr2mqtt:<version> --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/<owner>/dsmr2mqtt:<version> --format '{{ json .Provenance }}'
+cosign verify ghcr.io/<owner>/dsmr2mqtt:<version> \
+  --certificate-identity-regexp '^https://github.com/<owner>/dsmr2mqtt/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation --type openvex ghcr.io/<owner>/dsmr2mqtt:<version> --certificate-identity-regexp … --certificate-oidc-issuer …
+grype ghcr.io/<owner>/dsmr2mqtt:<version> --vex vex/dsmr2mqtt.openvex.json
+```
+
+The binary is built with `cargo auditable`: it carries the list of its crates, so the SBOM and a scanner of the binaries of a
+release (grype, trivy) see the Rust dependencies, not an empty image.
+
+The VEX says, for a finding of a scanner, whether it applies to dsmr2mqtt, and why not. Write a statement only after looking:
+`not_affected` with a justification and an `impact_statement` that says where in the code; `affected` with an
+`action_statement`; `under_investigation` while nobody knows. Raise `version` and `timestamp` with every change.
+`task validate -- vex` checks the form. The statements of now: `rustls-webpki` 0.102.8, which `rumqttc` 0.25.1 only uses for
+an error type; the certificates are checked by `rustls-webpki` 0.103 through rustls.
+
+`task image:push -- <version>` pushes the image of `task image:stage` to `IMAGE_REPOSITORY` by digest; released images for all three
 platforms come from [GitHub Actions](ci.md).
 
 ## Artifact registry

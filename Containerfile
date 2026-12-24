@@ -20,15 +20,21 @@
 #   task test:container             # tests/container.sh: structure test, probes, metrics, graceful stop
 #
 # Platforms (ADR-21): linux/amd64, linux/arm64 (Raspberry Pi 3, 4, 5 with a 64-bit OS) and linux/arm/v7 (Raspberry Pi 2 and
-# newer with a 32-bit OS). Every stage but the last runs on the machine that builds: another architecture is cross-compiled
-# with zig as the C compiler (aws-lc has C code), so no stage needs QEMU.
+# newer with a 32-bit OS). The stages run on the machine that builds, and amd64 and arm/v7 are cross-compiled with zig as the
+# C compiler and linker (aws-lc has C code). arm64 is not (ADR-28): its build stage runs on arm64, natively or in QEMU, and
+# links with Alpine's gcc, which applies the fix of erratum 843419 of the Cortex-A53 (Pi 3, Zero 2); zig cannot.
 
 ARG REGISTRY_DOCKER_IO=docker.io
 ARG BASE_RUST=library/rust:1.100.1-alpine3.23@sha256:3157e5819a3f58357087727fe303b55d8a135258d965fc99ad6060f33dd870c3
 ARG BASE_ALPINE=library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 
 # ── 1. Build the program ────────────────────────────────────────────────────
-FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS build
+# Where it is built, by the architecture of the platform (scripts/build.sh gives each binary its platform): amd64 and arm/v7
+# on the build machine, arm64 on arm64 (ADR-28)
+FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS rust-amd64
+FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS rust-arm
+FROM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS rust-arm64
+FROM rust-${TARGETARCH} AS build
 ARG TARGETARCH
 ARG TARGETVARIANT
 # The Rust target; default: the one of the platform. TARGET_CPU: a CPU to build for, such as cortex-a72 (scripts/build.sh).
@@ -37,13 +43,16 @@ ARG TARGET_CPU=""
 ARG ALPINE_MIRROR=""
 ARG CARGO_REGISTRY_MIRROR=""
 SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
+# cargo auditable puts the list of crates into the binary, for the SBOM (ADR-29); zig through the wrapper made below
+ENV CARGO_ZIGBUILD_ZIG_PATH=/usr/local/bin/zig-auditable
 # own CAs, for a registry with a private certificate
 COPY certs/ca/ /usr/local/share/ca-certificates/
+# hadolint ignore=SC2016  # the lines of the zig wrapper are written as they are, not expanded
 RUN rm -f /usr/local/share/ca-certificates/README.md \
  && if [ -n "$ALPINE_MIRROR" ]; then \
       sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#" /etc/apk/repositories; \
     fi \
- && apk add --no-cache ca-certificates musl-dev && update-ca-certificates \
+ && apk add --no-cache ca-certificates musl-dev cargo-auditable && update-ca-certificates \
  && target=$RUST_TARGET \
  && if [ -z "$target" ]; then \
       case "${TARGETARCH}${TARGETVARIANT}" in \
@@ -57,7 +66,12 @@ RUN rm -f /usr/local/share/ca-certificates/README.md \
  && if [ "$target" = "$(rustc -vV | sed -n 's/^host: //p')" ]; then \
       echo build > /cargo; \
     else \
-      apk add --no-cache zig cargo-zigbuild && rustup target add "$target" && echo zigbuild > /cargo; \
+      apk add --no-cache zig cargo-zigbuild && rustup target add "$target" && echo zigbuild > /cargo \
+      && printf '%s\n' '#!/bin/sh' \
+           '# zig for cargo-zigbuild: -Wl,--undefined=<symbol> of cargo-auditable as -Wl,-u,<symbol>, which zig cc accepts' \
+           'for a; do shift; case $a in -Wl,--undefined=*) set -- "$@" "-Wl,-u,${a#-Wl,--undefined=}" ;; *) set -- "$@" "$a" ;; esac; done' \
+           'exec /usr/bin/zig "$@"' > /usr/local/bin/zig-auditable \
+      && chmod 0755 /usr/local/bin/zig-auditable; \
     fi \
  && if [ -n "$CARGO_REGISTRY_MIRROR" ]; then \
       printf '[registries.mirror]\nindex = "%s"\n\n[source.crates-io]\nreplace-with = "mirror"\n' "$CARGO_REGISTRY_MIRROR" \
@@ -66,7 +80,8 @@ RUN rm -f /usr/local/share/ca-certificates/README.md \
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-# The release, yyyymm.index (scripts/version.sh); dev for any other build
+# The release, yyyy.m.index (scripts/version.sh); dev for any other build. A release becomes the version of the package, in
+# Cargo.toml and Cargo.lock: the program reports it (src/lib.rs), and the SBOM of the image and cargo auditable name it (ADR-31)
 ARG VERSION=dev
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,id=dsmr2mqtt-target-${RUST_TARGET}-${TARGETARCH}${TARGETVARIANT}-${TARGET_CPU} \
@@ -74,9 +89,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     if [ -s /run/secrets/cargo_mirror_token ]; then \
       CARGO_REGISTRIES_MIRROR_TOKEN=$(cat /run/secrets/cargo_mirror_token); export CARGO_REGISTRIES_MIRROR_TOKEN; \
     fi \
+ && if [ "$VERSION" != dev ]; then \
+      sed -i "/^name = \"dsmr2mqtt\"\$/{n;s/^version = \"0\.0\.0\"\$/version = \"$VERSION\"/;}" Cargo.toml Cargo.lock \
+   && grep -qx "version = \"$VERSION\"" Cargo.toml && [ "$(grep -cx "version = \"$VERSION\"" Cargo.lock)" -ge 1 ]; \
+    fi \
  && target=$(cat /target) \
- && RUSTFLAGS="${TARGET_CPU:+-C target-cpu=$TARGET_CPU}" DSMR2MQTT_VERSION="$VERSION" \
-    cargo "$(cat /cargo)" --release --locked --target "$target" \
+ && RUSTFLAGS="${TARGET_CPU:+-C target-cpu=$TARGET_CPU}" \
+    cargo auditable "$(cat /cargo)" --release --locked --target "$target" \
  && cp "target/$target/release/dsmr2mqtt" /dsmr2mqtt
 
 # The binary alone, for scripts/build.sh: docker build --target binary --output type=local,dest=<folder>

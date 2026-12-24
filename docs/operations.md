@@ -81,7 +81,7 @@ docker exec dsmr2mqtt dsmr2mqtt probe ready
 ```
 
 ```json
-{"version":"202612.0","uptime_seconds":9,"startup":true,"live":true,"ready":true,"mqtt_connected":true,
+{"version":"2026.12.0","uptime_seconds":9,"startup":true,"live":true,"ready":true,"mqtt_connected":true,
  "last_telegram_seconds_ago":0,"telegrams":10,"rejected":0,"parse_errors":0,"messages":55,"dropped":0}
 ```
 
