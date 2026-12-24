@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/devcontainers/spec/main/schemas/devContainer.schema.json",
   "name": "dsmr2mqtt",
-  "dockerComposeFile": "../compose.yaml",
+  "dockerComposeFile": ["../compose.yaml", "compose.yaml"],
   "service": "devcontainer",
   "runServices": ["devcontainer", "mosquitto"],
   "workspaceFolder": "/workspaces/dsmr2mqtt",

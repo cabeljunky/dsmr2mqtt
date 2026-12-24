@@ -2,13 +2,19 @@
 
 ## The devcontainer
 
-`compose.yaml` and [`.devcontainer/`](../.devcontainer): a Docker Hardened Image of Debian (`dhi.io`, pinned by digest in
+[`.devcontainer/`](../.devcontainer), with its own `compose.yaml`: a Docker Hardened Image of Debian (`dhi.io`, pinned by digest in
 `versions.env`), with the Rust of `rust-toolchain.toml`, every tool of `scripts/tools.txt` (pinned, with checksums), QEMU, gdb,
 the Mosquitto clients and Claude Code, and a Mosquitto broker next to it. It uses the Docker of the computer through its socket,
 for the image, the binaries and the CALM CLI. Its builds are in `target/linux`, apart from those of the computer. Design:
 ADR-23, ADR-27.
 
 Pulling its base needs `docker login dhi.io`, or a mirror in `REGISTRY_DHI_IO` (`.env`).
+
+`.devcontainer/compose.yaml` is used after the `compose.yaml` of the app, which makes the root the folder of the project:
+Docker Compose then reads the `.env` there, and the paths are from the root. `devcontainer.json` names both files in that
+order, and so does `scripts/devcontainer.sh`; by hand:
+`docker compose --file compose.yaml --file .devcontainer/compose.yaml run --rm devcontainer`. A `docker compose up` of the app
+alone does not see the devcontainer.
 
 The settings of the checks are in `validation/`: `hadolint.yaml`, `shellcheckrc`, `yamllint.yaml` and `schema-exceptions`.
 `task validate` passes them to each tool, and the devcontainer gives them to the shellcheck and hadolint extensions of VS Code.
@@ -31,7 +37,7 @@ cargo run -- -d tests/data/p1-example-5.0.txt --log-messages
 ```
 
 `DSMR_MQTT_URL` is set to the `mosquitto` service. To read a real meter in the devcontainer, uncomment `devices:` in
-`compose.yaml` (Linux only: Docker Desktop on macOS and Windows cannot pass a USB device through).
+`.devcontainer/compose.yaml` (Linux only: Docker Desktop on macOS and Windows cannot pass a USB device through).
 
 ## Layout
 
@@ -41,7 +47,8 @@ tests/               tests on recorded telegrams (*.rs, data/), of the scripts (
 scripts/             what the tasks run; lib.sh has the shared parts, tools.txt the pinned tools
 validation/          the settings of task validate
 Taskfile.yml         the tasks
-compose.yaml         the app, and the devcontainer with .devcontainer/
+compose.yaml         the app
+.devcontainer/       the devcontainer: its compose.yaml (after the one of the app), Containerfile, devcontainer.json
 Containerfile        the image and the binaries
 charts/dsmr2mqtt/    the Helm chart
 certs/ca/            own CAs that the builds trust

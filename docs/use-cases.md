@@ -136,7 +136,7 @@ How: [Building](building.md), [Development](development.md), [Tests](testing.md)
 
 - `tests/unit.sh`: "a script without its tools runs again in the devcontainer"
 - `tests/unit.sh`: "in the devcontainer a missing tool stops the script"
-- `tests/unit.sh`: "task build runs in the devcontainer service of compose.yaml"
+- `tests/unit.sh`: "task build runs in the devcontainer service of .devcontainer/compose.yaml, after compose.yaml for its .env"
 - `tests/unit.sh`: "on Linux the files keep the owner of the caller"
 - `tests/unit.sh`: "the devcontainer builds in target/linux, apart from the builds of the computer"
 - `tests/unit.sh`: "the settings of the app are no DSMR_ variables, which the program and its tests would read"
@@ -234,7 +234,7 @@ How: [Versions](versions.md). Design: ADR-25.
 - `tests/unit.sh`: "the image is built from the pinned base images"
 - `tests/unit.sh`: "versions.sh update rust writes rust-toolchain.toml"
 - `tests/unit.sh`: "versions.sh update alpine pins the image by digest"
-- `tests/unit.sh`: "versions.sh update devcontainer pins the base by digest, also in compose.yaml"
+- `tests/unit.sh`: "versions.sh update devcontainer pins the base by digest, also in .devcontainer/compose.yaml"
 - `tests/unit.sh`: "the pins agree after an update"
 - `tests/unit.sh`: "a Containerfile with other versions"
 - `tests/unit.sh`: "an image with another Rust than rust-toolchain.toml"

@@ -10,7 +10,7 @@ Every version is pinned, so a build gives the same result until someone changes 
 | `scripts/tools.txt` | the tools of the devcontainer and GitHub Actions, and rustup, with checksums |
 | `Cargo.lock` | the crates: Dependabot updates them |
 | `.github/workflows`, `.github/actions` | the actions, by commit: Dependabot updates them |
-| `compose.yaml` | the Mosquitto of the devcontainer, by digest: Dependabot |
+| `.devcontainer/compose.yaml` | the Mosquitto of the devcontainer, by digest: Dependabot |
 
 ```sh
 task versions:check                              # pinned and latest versions

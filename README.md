@@ -85,7 +85,7 @@ tests/            tests on recorded telegrams, of the scripts (unit.sh), the cha
 Containerfile     the container image and the binaries
 charts/dsmr2mqtt/ the Helm chart for Kubernetes
 certs/ca/         own CAs that the builds trust
-compose.yaml      the app, and the devcontainer with .devcontainer/
+compose.yaml      the app; .devcontainer/compose.yaml the devcontainer, after it
 examples/         Kubernetes, a config file
 docs/             documentation and the architecture model
 .github/          GitHub Actions, Dependabot, the rulesets
