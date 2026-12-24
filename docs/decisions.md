@@ -357,6 +357,24 @@ Status: accepted
   `docker run --privileged --rm tonistiigi/binfmt --install arm64`. On an arm64 computer, such as a Mac, nothing changes. The
   build workflow has one job more, `binaries-build`, in the `needs` of `checks` (ADR-24).
 
+## ADR-30: Every topic of dsmr-reader that Home Assistant's DSMR Reader reads
+
+Status: accepted
+
+- **Why:** a check against Home Assistant's DSMR Reader integration: its gas sensor that is on by default, its day totals and
+  its quarter-hour peak read topics that dsmr2mqtt did not send, so they stayed empty; asked for by the maintainer to fix.
+- **Choice:** keep the topics of ADR-3, and also send, from the same readings, dsmr-reader's `consumption/gas/*`,
+  `day-consumption/electricity*` and `gas`, `consumption/quarter-hour-peak-electricity/*` and `meter-stats/rejected_telegrams`,
+  computed as dsmr-reader does (read in its source, v6). Computed values go out when they change. With it, the fixes the
+  check found: no `electricity_tariff` from a meter that sends none (Home Assistant showed it as "high"); no water or other
+  meter as gas, only a gas meter or one that does not say what it is; the gas flow also with a reading without gas used (it
+  kept its old value); and a warning in the log for `format legacy` or another `topic_prefix`, which Home Assistant cannot read.
+- **Other options:** MQTT discovery of Home Assistant (a new set of topics, only for Home Assistant: ADR-3); a quarter-hour peak
+  only from Belgian meters, from their `1-0:1.4.0` (dsmr-reader computes it for every meter, from the energy); QoS 1 instead
+  of 0 (Home Assistant subscribes with 1, but a new telegram follows within seconds; the retained values stay right).
+- **Result:** more messages on the broker, some per telegram (the day totals while energy is used), some per quarter or per
+  gas reading. The costs and the month and year totals of dsmr-reader are not sent: they need its database and prices.
+
 ## ADR-29: One multi-arch image of the tested images, with SBOM, provenance and a signed VEX
 
 Status: accepted

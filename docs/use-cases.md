@@ -38,6 +38,27 @@ How: [Topics](topics.md). Design: ADR-3.
 - `tests/dsmr_reader.rs`: "fn values_match_dsmr_reader"
 - `src/publisher.rs`: "fn reconfigure_resends_with_new_settings"
 
+## UC-18: Every sensor of Home Assistant's DSMR Reader gets its value
+
+I add Home Assistant's DSMR Reader integration, and its sensors of gas, of today and of the quarter-hour peak show values,
+with the right units, without a template of my own.
+
+How: [Topics](topics.md#home-assistant). Design: ADR-3, ADR-30.
+
+- `src/publisher.rs`: "fn gas_consumption_as_dsmr_reader"
+- `src/publisher.rs`: "fn day_consumption_per_tariff"
+- `src/publisher.rs`: "fn quarter_hour_peak_of_whole_quarters"
+- `src/publisher.rs`: "fn rejected_telegrams_are_counted"
+- `src/publisher.rs`: "fn no_tariff_without_one_from_the_meter"
+- `src/publisher.rs`: "fn gas_meter_choice"
+- `src/publisher.rs`: "fn gas_rate"
+- `src/main.rs`: "fn notes_on_settings_home_assistant_cannot_read"
+- `tests/dsmr_reader.rs`: "gas for Home Assistant"
+
+Not tested: Home Assistant itself; the topics, units and conversions were compared with the source of its DSMR Reader
+integration (`definitions.py`, `sensor.py`), and the values with the source of dsmr-reader v6. The costs and the month and year
+totals stay empty: dsmr2mqtt has no prices and no database.
+
 ## UC-3: Never a wrong value
 
 A telegram that was cut off or damaged on the cable is skipped, not published.

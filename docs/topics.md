@@ -2,7 +2,22 @@
 
 The topics of [dsmr-reader](https://github.com/dsmrreader/dsmr-reader), with the prefix `dsmr` (`topic_prefix`). Only values
 that changed are sent. Everything is sent again when the connection to the broker comes back, and when Home Assistant
-announces itself with `online` on `homeassistant/status`. Design: ADR-3.
+announces itself with `online` on `homeassistant/status`. Design: ADR-3, ADR-30.
+
+## Home Assistant
+
+Home Assistant's [DSMR Reader](https://www.home-assistant.io/integrations/dsmr_reader/) integration reads these topics. It
+needs the defaults:
+
+- `format` `dsmr-reader`. With `legacy` its sensors show power 1000 times too high (W where it reads kW), no times (it cannot
+  read Unix times), and nothing after a restart of Home Assistant until a value changes (only gas is retained).
+- `topic_prefix` `dsmr`: it only reads the topics under `dsmr/`.
+
+dsmr2mqtt logs a warning at the start, and when the config file changes, when one of the two is otherwise. Its gas sensor, its
+day totals and its quarter-hour peak read the topics of [Home Assistant's topics](#home-assistants-topics); its sensors of
+costs, prices and the totals of a month or a year stay empty: dsmr-reader computes them from its database and the prices in
+it, which dsmr2mqtt does not have. Home Assistant calls tariff `1` "low" and the others "high": right for Dutch meters, the
+other way around for Belgian ones, whose tariff 1 is the day tariff.
 
 ## Formats
 
@@ -40,12 +55,37 @@ announces itself with `online` on `homeassistant/status`. Design: ADR-3.
 | `dsmr/meter-stats/power_failure_count`, `long_power_failure_count` | |
 | `dsmr/meter-stats/voltage_sag_count_l1` … `_l3` | |
 | `dsmr/meter-stats/voltage_swell_count_l1` … `_l3` | |
+| `dsmr/meter-stats/rejected_telegrams` | telegrams skipped since the start (bad CRC, cut off) |
 
 - Meters with a single energy register (`1-0:1.8.0`, as in Sweden and Luxembourg) report it as tariff 1, like dsmr-reader does.
 - "Today" totals count from the first telegram after midnight (or after start-up), in `timezone`.
-- Meters that send no P1 version (Fluvius) get no `dsmr_version`.
-- The gas meter is chosen like dsmr-reader does: of the M-bus channels with a reading, gas meters come first (not water meters),
-  then the newest reading.
+- Meters that send no P1 version (Fluvius) get no `dsmr_version`, and meters that send no tariff no `electricity_tariff`.
+- The gas meter is chosen like dsmr-reader does: of the M-bus channels with a reading, gas meters come first, then the newest
+  reading. Without a gas meter, a channel that does not say what it is; never a water, heat or other meter.
+- `extra_device_delivered_rate` comes with every new gas reading, also `0.000` when no gas was used.
+- `rejected_telegrams` counts since dsmr2mqtt started; dsmr-reader counts since its database was made.
+
+## Home Assistant's topics
+
+The topics of dsmr-reader that Home Assistant's DSMR Reader reads, from the same readings. Computed values are sent when they
+change.
+
+| Topic | |
+| --- | --- |
+| `dsmr/consumption/gas/delivered` | gas meter reading, m³ (as `extra_device_delivered`) |
+| `dsmr/consumption/gas/read_at` | time of the gas reading; of a DSMR 4 meter one hour earlier, as dsmr-reader: its hourly reading is of the hour before |
+| `dsmr/consumption/gas/currently_delivered` | gas used since the previous gas reading, m³ |
+| `dsmr/day-consumption/electricity1`, `electricity2` | energy used today per tariff, kWh |
+| `dsmr/day-consumption/electricity1_returned`, `electricity2_returned` | energy returned today per tariff |
+| `dsmr/day-consumption/electricity_merged`, `electricity_returned_merged` | both tariffs |
+| `dsmr/day-consumption/gas` | gas used today, m³, from the last reading before midnight |
+| `dsmr/consumption/quarter-hour-peak-electricity/average_delivered` | average power of the last quarter hour, kW |
+| `dsmr/consumption/quarter-hour-peak-electricity/read_at_start`, `read_at_end` | times of its first and last telegram |
+
+- A quarter hour starts at :00, :15, :30 or :45. Its average is the energy used between its first and last telegram, per hour,
+  as dsmr-reader computes it; it is sent with the first telegram of the next quarter, for every meter. The quarter in which
+  dsmr2mqtt starts is left out: it would be the average of a part of it.
+- Gas and its times are retained in both formats; the rest as the other values.
 
 ## Extra topics
 
