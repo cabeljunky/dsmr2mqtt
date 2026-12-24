@@ -55,7 +55,7 @@ _No controls defined._
         <tbody>
         <tr>
             <th>Source</th>
-            <td>compose.yaml, .devcontainer/</td>
+            <td>.devcontainer/</td>
         </tr>
         </tbody>
     </table>

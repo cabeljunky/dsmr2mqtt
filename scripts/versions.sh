@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Versions: Rust (rust-toolchain.toml and its Alpine image), the base images (versions.env), the CALM CLI, and the tools
-# (scripts/tools.txt). The Containerfile and compose.yaml get the same values as their defaults.
+# (scripts/tools.txt). The Containerfile and .devcontainer/compose.yaml get the same values as their defaults.
 #
 #   scripts/versions.sh check                    the pinned and the latest version of everything
 #   scripts/versions.sh update [name] [version]  update one, or all without a name
@@ -28,7 +28,8 @@ set_pin() {
     BASE_RUST|BASE_ALPINE) replace Containerfile "ARG $1=" "ARG $1=$2" ;;
     DEVCONTAINER_BASE)
       O=$old N=$2 awk '{ i = index($0, ENVIRON["O"]); if (i) $0 = substr($0, 1, i - 1) ENVIRON["N"] substr($0, i + length(ENVIRON["O"])); print }' \
-        compose.yaml > compose.yaml.new && cat compose.yaml.new > compose.yaml && rm -f compose.yaml.new ;;
+        .devcontainer/compose.yaml > .devcontainer/compose.yaml.new &&
+        cat .devcontainer/compose.yaml.new > .devcontainer/compose.yaml && rm -f .devcontainer/compose.yaml.new ;;
   esac
 }
 

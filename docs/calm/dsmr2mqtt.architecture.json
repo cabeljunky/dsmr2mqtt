@@ -279,7 +279,7 @@
       "name": "Devcontainer",
       "description": "A Docker Hardened Image of Debian with Rust, the pinned tools of scripts/tools.txt and QEMU, with a broker next to it.",
       "metadata": {
-        "source": "compose.yaml, .devcontainer/"
+        "source": ".devcontainer/"
       }
     },
     {

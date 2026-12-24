@@ -23,6 +23,7 @@ equal() { if [ "$2" = "$3" ]; then pass; else fail "$1" "      expected: $2
 # A copy without the .env of the developer, so the result is the same for everybody
 mkdir "$TMP/repo" "$TMP/bin"
 cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml "$TMP/repo/"
+mkdir -p "$TMP/repo/.devcontainer" && cp .devcontainer/compose.yaml "$TMP/repo/.devcontainer/"
 mkdir -p "$TMP/repo/.github" && cp -R .github/workflows .github/actions .github/rulesets "$TMP/repo/.github/"
 cp Cargo.lock "$TMP/repo/"
 SHA=$(printf 'b%.0s' {1..64})
@@ -141,8 +142,8 @@ rejects "a version that is not a release" "not a version yyyymm.index" VERSION=1
 equal "in the devcontainer a command just runs" "hello" "$(run DSMR2MQTT_DEVCONTAINER=1 -- scripts/devcontainer.sh echo hello)"
 not_called "in the devcontainer, no Docker" "docker"
 run FAKE_OS=Linux -- scripts/devcontainer.sh scripts/build.sh pi >/dev/null || fail "devcontainer on Linux"
-called "task build runs in the devcontainer service of compose.yaml" \
-  "docker compose --file compose.yaml --profile devcontainer run --rm --build --quiet-build --quiet-pull --no-TTY --interactive=false"
+called "task build runs in the devcontainer service of .devcontainer/compose.yaml, after compose.yaml for its .env" \
+  "docker compose --file compose.yaml --file .devcontainer/compose.yaml run --rm --build --quiet-build --quiet-pull --no-TTY --interactive=false"
 called "on Linux the files keep the owner of the caller" "--user $(id -u):$(id -g) --env HOME=/tmp devcontainer scripts/build.sh pi"
 run FAKE_OS=Darwin PLATFORM=linux/arm/v7 VERSION=202612.0 SOME_TOKEN=x DEVCONTAINER_ENV="SOME_TOKEN VERSION" \
   -- scripts/devcontainer.sh cargo test >/dev/null || fail "devcontainer on a Mac"
@@ -161,8 +162,8 @@ rejects "in the devcontainer a missing tool stops the script" "missing tool(s): 
   DSMR2MQTT_DEVCONTAINER=1 -- scripts/needs-a-tool.sh
 rm "$TMP/repo/scripts/needs-a-tool.sh"
 # shellcheck disable=SC2016  # the text of the file
-if grep -qF '${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE' compose.yaml; then pass; else fail "the devcontainer uses the registry of .env"; fi
-if grep -qF 'CARGO_TARGET_DIR: /workspaces/dsmr2mqtt/target/linux' compose.yaml; then pass
+if grep -qF '${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE' .devcontainer/compose.yaml; then pass; else fail "the devcontainer uses the registry of .env"; fi
+if grep -qF 'CARGO_TARGET_DIR: /workspaces/dsmr2mqtt/target/linux' .devcontainer/compose.yaml; then pass
 else fail "the devcontainer builds in target/linux, apart from the builds of the computer"; fi
 
 # --- the container image -----------------------------------------------------------------------------
@@ -203,9 +204,9 @@ equal "and the same in the Containerfile" "ARG BASE_RUST=library/rust:9.8.7-alpi
 run -- scripts/versions.sh update alpine 3.24 >/dev/null || fail "versions.sh update alpine"
 equal "versions.sh update alpine pins the image by digest" "library/alpine:3.24@sha256:$SHA" "$(pin BASE_ALPINE)"
 run -- scripts/versions.sh update devcontainer devcontainers-base:3-debian13-dev >/dev/null || fail "versions.sh update devcontainer"
-equal "versions.sh update devcontainer pins the base by digest, also in compose.yaml" \
+equal "versions.sh update devcontainer pins the base by digest, also in .devcontainer/compose.yaml" \
   "devcontainers-base:3-debian13-dev@sha256:$SHA|1" \
-  "$(pin DEVCONTAINER_BASE)|$(grep -cF "DEVCONTAINER_BASE:-devcontainers-base:3-debian13-dev@sha256:$SHA}" "$TMP/repo/compose.yaml")"
+  "$(pin DEVCONTAINER_BASE)|$(grep -cF "DEVCONTAINER_BASE:-devcontainers-base:3-debian13-dev@sha256:$SHA}" "$TMP/repo/.devcontainer/compose.yaml")"
 out=$(run -- scripts/validate.sh versions) || fail "the pins agree after an update" "$out"
 rejects "a version that does not exist" "GitHub API request failed" -- scripts/versions.sh update rust 0.0.0
 rejects "latest as a Rust version" "is not a version such as" -- scripts/versions.sh update rust latest
