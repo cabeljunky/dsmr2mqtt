@@ -28,7 +28,7 @@ jobs:
 
   # a pull request that only changes the documentation builds nothing; the job "checks" then passes without the builds
   plan:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       build: ${{ steps.changes.outputs.build }}
@@ -104,7 +104,7 @@ jobs:
   binaries:
     needs: [plan, binaries-build]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -214,7 +214,7 @@ jobs:
   release:
     if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
     needs: [plan, binaries, image]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: write # the tag and the GitHub release
@@ -271,7 +271,7 @@ jobs:
   checks:
     if: always()
     needs: [validate, plan, binaries-build, binaries, image, release]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: All jobs passed or were not needed
