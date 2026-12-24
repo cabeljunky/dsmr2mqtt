@@ -5,8 +5,8 @@ Every version is pinned, so a build gives the same result until someone changes 
 | File | What |
 | --- | --- |
 | `rust-toolchain.toml` | the Rust of every build, with its components and targets |
-| `versions.env` | the base images of the `Containerfile` and of the devcontainer, by digest; the CALM CLI and its Node image |
-| `Containerfile`, `.devcontainer/compose.yaml` | the same as defaults of their `ARG`s and of `DEVCONTAINER_BASE`: `task validate -- versions` checks that they agree |
+| `versions.env` | the base images of the `Containerfile` and of the devcontainer, by digest; the BuildKit of the pushes; the CALM CLI and its Node image |
+| `Containerfile`, `compose.yaml` | the same as defaults of their `ARG`s and of `DEVCONTAINER_BASE`: `task validate -- versions` checks that they agree |
 | `scripts/tools.txt` | the tools of the devcontainer and GitHub Actions, and rustup, with checksums |
 | `Cargo.lock` | the crates: Dependabot updates them |
 | `.github/workflows`, `.github/actions` | the actions, by commit: Dependabot updates them |

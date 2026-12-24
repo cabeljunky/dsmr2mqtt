@@ -357,20 +357,28 @@ Status: accepted
   `docker run --privileged --rm tonistiigi/binfmt --install arm64`. On an arm64 computer, such as a Mac, nothing changes. The
   build workflow has one job more, `binaries-build`, in the `needs` of `checks` (ADR-24).
 
-## ADR-29: One multi-arch image, pushed by digest, with SBOM, provenance and a signed VEX
+## ADR-29: One multi-arch image of the tested images, with SBOM, provenance and a signed VEX
 
 Status: accepted
 
 - **Why:** asked for by the maintainer: one multi-arch image as the result, and an SBOM and a VEX with it when it is
-  published, as the Docker Hardened Images have, so that a scanner sees what is in it and which findings do not apply.
-- **Choice:** each architecture is still built and tested on its own runner (ADR-28), and pushed by digest only, with
-  BuildKit's SBOM and provenance (`--sbom=true --provenance=mode=max`), by a BuildKit in a container (`BUILDKIT_IMAGE` of
-  `versions.env`, which the docker driver is not). The release job makes one index of the three digests, `<version>` and
-  `latest`, which keeps the attestations of each. The binary is built with `cargo auditable`, so the SBOM lists the crates
+  published, as the Docker Hardened Images have, so that a scanner sees what is in it and which findings do not apply. And
+  what is published is what was tested: the images are promoted, not built again.
+- **Choice:** each architecture is built once on its own runner (ADR-28), with BuildKit's SBOM and provenance
+  (`--sbom=true --provenance=mode=max`), by a BuildKit in a container (`BUILDKIT_IMAGE` of `versions.env`, which the docker
+  driver is not), as an OCI layout in `build/`. That layout is loaded into Docker for the test (with the `manifest.json` of
+  `docker save`, for Docker without the containerd image store), and the script checks that Docker has exactly that image.
+  After the test, crane pushes the bytes of the layout by digest, and checks that the registry has the tested digest. The
+  release job makes one index of the three digests, `<version>` and `latest`, which keeps the attestations of each: a tag,
+  no build. The binary is built with `cargo auditable`, so the SBOM lists the crates
   that are in it (zig gets `-Wl,--undefined=` as `-Wl,-u,`, which it accepts). The VEX is an OpenVEX file in the repository,
   `vex/dsmr2mqtt.openvex.json`, written by hand; cosign attaches it to the index and to each platform as a signed attestation,
   and signs them, without a key: with the OIDC token of the workflow, logged in Sigstore's public transparency log.
-- **Other options:** one `docker buildx build` for the three platforms on one runner (arm64 in QEMU, ADR-28); the tags
+- **Other options:** a second build for the push (from BuildKit's cache the same layers, but another creation time, so
+  another digest than the tested one); one build that writes the layout and loads into Docker at the same time (BuildKit
+  0.35 then wrote an `index.json` that named another index than the one in the layout); the push before the test, and the
+  test of the pulled image (an untagged image in the registry for every failed test, and pull requests cannot push); one
+  `docker buildx build` for the three platforms on one runner (arm64 in QEMU, ADR-28); the tags
   `<version>-<arch>` as before (three tags that nobody needs); an SBOM of the build stage (the Rust toolchain and Alpine, not
   what is in the image); the VEX unsigned, with oras (a scanner cannot tell who wrote it); Docker Scout (a login, and not open).
 - **Result:** no `<version>-<arch>` tags any more. A release needs `id-token: write` for cosign. The VEX is only as good as
