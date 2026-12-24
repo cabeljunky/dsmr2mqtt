@@ -741,6 +741,20 @@
       }
     },
     {
+      "unique-id": "tasks-set-rulesets",
+      "description": "task github:rulesets: the rulesets of .github/rulesets, through the GitHub API with the gh login of an admin; main then requires the checks of GitHub Actions",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "tasks"
+          },
+          "destination": {
+            "node": "github-actions"
+          }
+        }
+      }
+    },
+    {
       "unique-id": "image-build-uses-mirror",
       "description": "Base images, Alpine packages and crates, when the mirrors are set.",
       "relationship-type": {

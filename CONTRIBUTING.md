@@ -40,7 +40,7 @@ as `parser`, `mqtt`, `health`, `image`. `tests/names.sh <branch> <title>` checks
 Repository admins may merge their own pull request without a review. On GitHub that also skips the checks, so wait until they pass.
 
 `.github/rulesets/protect-release-tags.json` lets only GitHub Actions make a tag `yyyymm.index`. Nobody can change or move one, or
-an old tag `v*`. Admins can delete a wrong one. Import both under *Settings > Rules > Rulesets > Import a ruleset*.
+an old tag `v*`. Admins can delete a wrong one. Put both on GitHub with `task github:rulesets` (your `gh` login, as an admin), again after a change of a file.
 
 ## Releases
 

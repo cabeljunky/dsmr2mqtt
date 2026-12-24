@@ -23,7 +23,7 @@ equal() { if [ "$2" = "$3" ]; then pass; else fail "$1" "      expected: $2
 # A copy without the .env of the developer, so the result is the same for everybody
 mkdir "$TMP/repo" "$TMP/bin"
 cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml "$TMP/repo/"
-mkdir -p "$TMP/repo/.github" && cp -R .github/workflows .github/actions "$TMP/repo/.github/"
+mkdir -p "$TMP/repo/.github" && cp -R .github/workflows .github/actions .github/rulesets "$TMP/repo/.github/"
 cp Cargo.lock "$TMP/repo/"
 SHA=$(printf 'b%.0s' {1..64})
 REAL_UNAME=$(command -v uname)
@@ -56,6 +56,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ -n "$dest" ]; then mkdir -p "$dest"; echo "binary for $target${cpu:+ on $cpu}" > "$dest/dsmr2mqtt"; fi
+EOF
+# gh: the repository of the checkout, and on GitHub only the ruleset protect-main (id 7)
+cat > "$TMP/bin/gh" <<'EOF'
+#!/bin/bash
+echo "gh $*" >> "$HOME/calls"
+case "$*" in
+  "repo view"*) echo owner/dsmr2mqtt ;;
+  "api repos/"*"/rulesets --paginate"*) echo "7 protect-main" ;;
+esac
 EOF
 for tool in shellcheck hadolint yamllint jq; do
   # shellcheck disable=SC2016  # expanded by the fake
@@ -104,6 +113,23 @@ equal "the binary of a Raspberry Pi 5 is built for its Cortex-A76" "binary for a
   "$(cat "$TMP/repo/build/dsmr2mqtt-rpi5-arm64")"
 equal "the binary of a Raspberry Pi 2 is built for its Cortex-A7, 32-bit" \
   "binary for armv7-unknown-linux-musleabihf on cortex-a7" "$(cat "$TMP/repo/build/dsmr2mqtt-rpi2-armv7")"
+called "the arm64 binaries are built on arm64, where the linker has the fix of the Cortex-A53" \
+  "--platform linux/arm64 --build-arg RUST_TARGET=aarch64-unknown-linux-musl --build-arg TARGET_CPU=cortex-a53"
+called "the armv7 binaries are built for arm/v7, cross-compiled on the build machine" \
+  "--platform linux/arm/v7 --build-arg RUST_TARGET=armv7-unknown-linux-musleabihf"
+equal "the build stage of arm64 runs on arm64, that of amd64 and arm/v7 on the build machine" \
+  "FROM --platform=\$BUILDPLATFORM \${REGISTRY_DOCKER_IO}/\${BASE_RUST} AS rust-amd64|FROM --platform=\$BUILDPLATFORM \${REGISTRY_DOCKER_IO}/\${BASE_RUST} AS rust-arm|FROM \${REGISTRY_DOCKER_IO}/\${BASE_RUST} AS rust-arm64|FROM rust-\${TARGETARCH} AS build" \
+  "$(grep -E '^FROM .*(AS rust-|AS build$)' "$TMP/repo/Containerfile" | paste -sd '|' -)"
+rm -rf "$TMP/repo/build"
+run -- scripts/build.sh arm64 >/dev/null || fail "build of the arm64 binaries"
+equal "task build -- arm64 makes only the arm64 binaries, for a runner of that architecture" \
+  "linux-arm64 rpi3-arm64 rpi4-arm64 rpi5-arm64" \
+  "$(find "$TMP/repo/build" -name 'dsmr2mqtt-*' -exec basename {} \; | sed 's/dsmr2mqtt-//' | sort | xargs)"
+rm -rf "$TMP/repo/build"
+run -- scripts/build.sh amd64 armv7 >/dev/null || fail "build of the amd64 and armv7 binaries"
+equal "task build -- amd64 armv7 makes the others" \
+  "linux-amd64 linux-armv7 rpi2-armv7 rpi3-armv7 rpi4-armv7 rpi5-armv7" \
+  "$(find "$TMP/repo/build" -name 'dsmr2mqtt-*' -exec basename {} \; | sed 's/dsmr2mqtt-//' | sort | xargs)"
 rm -rf "$TMP/repo/build"
 run FAKE_CPU=x86_64 VERSION=202612.3 -- scripts/build.sh host >/dev/null || fail "build for the host"
 equal "a binary for the machine itself" "binary for x86_64-unknown-linux-musl" "$(cat "$TMP/repo/build/dsmr2mqtt-linux-amd64")"
@@ -255,6 +281,26 @@ no|Feat/X|feat: arm/v7
 no|feat/x|feat:arm/v7
 no|feat/x|feat: arm/v7 for every Raspberry Pi 2, 3, 4 and 5, with a 32-bit or a 64-bit OS
 NAMES
+
+# the rulesets on GitHub: an update of the one that is there, and the other one made
+run -- scripts/rulesets.sh apply >/dev/null || fail "rulesets apply" "$(cat "$TMP/calls")"
+called "task github:rulesets updates a ruleset of the same name" \
+  "gh api --method PUT repos/owner/dsmr2mqtt/rulesets/7 --input .github/rulesets/protect-main.json"
+called "task github:rulesets creates a ruleset that is not there yet" \
+  "gh api --method POST repos/owner/dsmr2mqtt/rulesets --input .github/rulesets/protect-release-tags.json"
+run -- scripts/rulesets.sh apply other/fork >/dev/null || fail "rulesets apply other/fork"
+called "task github:rulesets -- owner/repo sets those of another repository" "gh api --method POST repos/other/fork/rulesets"
+rejects "a repository that is not owner/repo" "give the repository as owner/repo" -- scripts/rulesets.sh apply 'a b'
+
+# --- publishing on a release (ADR-15) ---------------------------------------------------------------
+# shellcheck disable=SC2016  # expanded by the inner bash
+lib_repo='. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"'
+equal "in GitHub Actions a release publishes to ghcr.io of the repository" "ghcr.io/owner/dsmr2mqtt" \
+  "$(run GITHUB_ACTIONS=true GITHUB_REPOSITORY=Owner/DSMR2MQTT -- bash -c "$lib_repo")"
+equal "a repository of ENV_FILE wins over ghcr.io" "registry.example.com/dsmr2mqtt" \
+  "$(run GITHUB_ACTIONS=true GITHUB_REPOSITORY=owner/dsmr2mqtt IMAGE_REPOSITORY=registry.example.com/dsmr2mqtt -- bash -c "$lib_repo")"
+equal "outside GitHub Actions nothing is published without IMAGE_REPOSITORY" "" \
+  "$(run GITHUB_REPOSITORY=owner/dsmr2mqtt -- bash -c "$lib_repo")"
 
 # --- release versions ------------------------------------------------------------------------------
 # shellcheck source=../scripts/version.sh

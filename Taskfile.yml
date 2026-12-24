@@ -104,6 +104,11 @@ tasks:
     cmds:
       - scripts/image.sh push {{.CLI_ARGS}}
 
+  github:rulesets:
+    desc: "Create or update the rulesets of .github/rulesets on GitHub, with your gh login. Usage: task github:rulesets -- [owner/repo]"
+    cmds:
+      - scripts/rulesets.sh apply {{.CLI_ARGS}}
+
   chart:package:
     desc: "The Helm chart of a release, for the image of IMAGE_REPOSITORY. Usage: task chart:package -- <version>"
     cmds:

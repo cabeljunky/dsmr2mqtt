@@ -246,7 +246,7 @@ Status: accepted
 
 ## ADR-21: A distroless, non-root image from scratch, built in Alpine
 
-Status: accepted
+Status: accepted; where arm64 is built: replaced by ADR-28
 
 - **Why:** asked for by the maintainer: the same requirements as the sibling repository somfy2mqtt (a distroless image), but on
   Alpine, non-root like the Docker Hardened Images, and for every Raspberry Pi 2, 3, 4 and 5.
@@ -300,7 +300,7 @@ Status: accepted
   (binaries, images, release) with one job `checks` that waits for all others, and `versions`. A pull request that only changes
   the documentation skips the builds.
 - **Other options:** require every build job (ADR-14: a skipped required check blocks the merge).
-- **Result:** the rulesets have to be imported by hand after a change. A new job of the build has to be in the `needs` of
+- **Result:** the rulesets have to be put on GitHub after a change: `task github:rulesets`, with the `gh` login of an admin. A new job of the build has to be in the `needs` of
   `checks`; `tests/unit.sh` fails until it is.
 
 ## ADR-25: Pin every version in a file, and a weekly pull request with updates
@@ -337,3 +337,22 @@ Status: accepted
 - **Other options:** always the devcontainer (ADR-12: slower in GitHub Actions); never (Rust and every linter on every computer).
 - **Result:** Docker is still the only requirement. A script may run on a Mac with the tools of the Mac: their versions can
   differ from the pinned ones.
+
+## ADR-28: arm64 is built on arm64, not cross-compiled with zig
+
+Status: accepted
+
+- **Why:** since Rust 1.100, rustc links every aarch64 Linux binary with `--fix-cortex-a53-843419`: the fix of an erratum of
+  the Cortex-A53, the CPU of the Pi 3 and Zero 2, by which some loads read a wrong address. zig cannot link with it (its `cc`
+  refuses the flag, and its linker never applies the fix by itself), so the arm64 build on an amd64 machine failed. Leaving the
+  flag out would make binaries that can go wrong on exactly the Pi 3.
+- **Choice:** the Containerfile picks the build stage by the architecture of the platform: `rust-amd64` and `rust-arm` run on
+  the build machine and cross-compile with zig, as in ADR-21; `rust-arm64` runs on arm64 and links with Alpine's gcc and
+  binutils, which apply the fix. `scripts/build.sh` gives each binary the platform of its Rust target. GitHub Actions builds
+  the arm64 binaries on an arm64 runner, the others on amd64, and one job tests them together and makes `SHA256SUMS`.
+- **Other options:** a wrapper around zig that drops the flag (the smallest change, without the fix for the Pi 3); clang and
+  lld of Alpine with an aarch64 sysroot from `apk --arch aarch64` (keeps the fix and the cross-compile, but a second toolchain
+  next to zig).
+- **Result:** on an amd64 computer the arm64 build stage runs in QEMU, which is slow: Docker Desktop has QEMU, Linux needs
+  `docker run --privileged --rm tonistiigi/binfmt --install arm64`. On an arm64 computer, such as a Mac, nothing changes. The
+  build workflow has one job more, `binaries-build`, in the `needs` of `checks` (ADR-24).

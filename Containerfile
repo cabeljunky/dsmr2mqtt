@@ -20,15 +20,21 @@
 #   task test:container             # tests/container.sh: structure test, probes, metrics, graceful stop
 #
 # Platforms (ADR-21): linux/amd64, linux/arm64 (Raspberry Pi 3, 4, 5 with a 64-bit OS) and linux/arm/v7 (Raspberry Pi 2 and
-# newer with a 32-bit OS). Every stage but the last runs on the machine that builds: another architecture is cross-compiled
-# with zig as the C compiler (aws-lc has C code), so no stage needs QEMU.
+# newer with a 32-bit OS). The stages run on the machine that builds, and amd64 and arm/v7 are cross-compiled with zig as the
+# C compiler and linker (aws-lc has C code). arm64 is not (ADR-28): its build stage runs on arm64, natively or in QEMU, and
+# links with Alpine's gcc, which applies the fix of erratum 843419 of the Cortex-A53 (Pi 3, Zero 2); zig cannot.
 
 ARG REGISTRY_DOCKER_IO=docker.io
 ARG BASE_RUST=library/rust:1.100.1-alpine3.23@sha256:3157e5819a3f58357087727fe303b55d8a135258d965fc99ad6060f33dd870c3
 ARG BASE_ALPINE=library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 
 # ── 1. Build the program ────────────────────────────────────────────────────
-FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS build
+# Where it is built, by the architecture of the platform (scripts/build.sh gives each binary its platform): amd64 and arm/v7
+# on the build machine, arm64 on arm64 (ADR-28)
+FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS rust-amd64
+FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS rust-arm
+FROM ${REGISTRY_DOCKER_IO}/${BASE_RUST} AS rust-arm64
+FROM rust-${TARGETARCH} AS build
 ARG TARGETARCH
 ARG TARGETVARIANT
 # The Rust target; default: the one of the platform. TARGET_CPU: a CPU to build for, such as cortex-a72 (scripts/build.sh).

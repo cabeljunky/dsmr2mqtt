@@ -151,16 +151,24 @@ Every merge to `main` is a release, `yyyymm.index`, that `dsmr2mqtt --version`, 
 It has an image for PCs (amd64) and every Raspberry Pi 2, 3, 4 and 5: arm64 with a 64-bit OS, arm/v7 with a 32-bit one, and
 Docker picks the right one. It also has static binaries, for every machine of an architecture and for the CPU of each Pi.
 
-How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-15, ADR-21, ADR-26.
+How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-15, ADR-21, ADR-26, ADR-28.
 
 - `tests/unit.sh`: "task build makes static binaries of both Raspberry Pi OS variants"
 - `tests/unit.sh`: "task build makes binaries for the CPU of a Raspberry Pi 2, 3, 4 and 5, for the OS variants they have"
 - `tests/unit.sh`: "the binary of a Raspberry Pi 5 is built for its Cortex-A76"
 - `tests/unit.sh`: "the binary of a Raspberry Pi 2 is built for its Cortex-A7, 32-bit"
+- `tests/unit.sh`: "the arm64 binaries are built on arm64, where the linker has the fix of the Cortex-A53"
+- `tests/unit.sh`: "the armv7 binaries are built for arm/v7, cross-compiled on the build machine"
+- `tests/unit.sh`: "the build stage of arm64 runs on arm64, that of amd64 and arm/v7 on the build machine"
+- `tests/unit.sh`: "task build -- arm64 makes only the arm64 binaries, for a runner of that architecture"
+- `tests/unit.sh`: "task build -- amd64 armv7 makes the others"
 - `tests/binaries.sh`: "every binary starts on a model of the CPU of its Raspberry Pi"
 - `tests/binaries.sh`: "a binary for every Raspberry Pi 2, 3, 4 and 5"
 - `tests/unit.sh`: "the image of each architecture is pushed with its own tag"
 - `tests/unit.sh`: "one tag for the three architectures, and latest"
+- `tests/unit.sh`: "in GitHub Actions a release publishes to ghcr.io of the repository"
+- `tests/unit.sh`: "a repository of ENV_FILE wins over ghcr.io"
+- `tests/unit.sh`: "outside GitHub Actions nothing is published without IMAGE_REPOSITORY"
 - `tests/unit.sh`: "the index starts at 0"
 - `tests/unit.sh`: "numbers, not text: 10 after 9"
 - `src/main.rs`: "fn version_is_dev_or_a_release"
@@ -168,7 +176,9 @@ How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-15, A
 
 Not tested: a real Raspberry Pi. The binaries start on QEMU models of the CPU of each Pi; QEMU has no 32-bit model of the
 Cortex-A53, A72 or A76, so the rpi3/4/5-armv7 ones start on its ARMv8 model `max`. The arm/v7 image is tested under QEMU,
-the arm64 one on an arm64 runner. The Raspberry Pi Zero and 1 (arm/v6) have nothing. The steps that tag and release only
+the arm64 one on an arm64 runner. That the arm64 binaries are linked with the fix of the Cortex-A53 erratum is not checked
+in them: it only changes code at a few addresses, and no test hits the erratum. The Raspberry Pi Zero and 1 (arm/v6) have
+nothing. The steps that tag and release only
 run on `main`.
 
 ## UC-12: Get everything through my own registry
@@ -254,7 +264,11 @@ How: [Rules of main](../CONTRIBUTING.md#rules-of-main), [Names](../CONTRIBUTING.
 
 - `tests/unit.sh`: "the ruleset of main requires the checks of every pull request"
 - `tests/unit.sh`: "the job checks waits for every other job of the build"
+- `tests/unit.sh`: "task github:rulesets updates a ruleset of the same name"
+- `tests/unit.sh`: "task github:rulesets creates a ruleset that is not there yet"
+- `tests/unit.sh`: "task github:rulesets -- owner/repo sets those of another repository"
 - `tests/unit.sh`: "names: $want for $branch, $title"
 - `tests/names.sh`: "Conventional Commits"
 
-Not tested: the rulesets on GitHub itself. They are files here, and somebody has to import them after every change.
+Not tested: the rulesets on GitHub itself, and `scripts/rulesets.sh` against the real API (the tests use a fake `gh`).
+After a change of a file, an admin runs `task github:rulesets`.

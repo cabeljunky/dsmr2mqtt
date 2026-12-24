@@ -72,6 +72,11 @@ load_env() {
 load_env .env
 load_env versions.env
 load_env .env.example   # the defaults
+# In GitHub Actions a release publishes to the GitHub Container Registry of the repository, unless ENV_FILE names another
+if [ -z "${IMAGE_REPOSITORY:-}" ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+  IMAGE_REPOSITORY=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+  export IMAGE_REPOSITORY
+fi
 # pip and rustup read these themselves, and to them an empty one is no index: unset means the public one
 for _mirror in PIP_INDEX_URL RUSTUP_DIST_SERVER; do [ -n "${!_mirror:-}" ] || unset "$_mirror"; done
 unset _mirror
@@ -124,9 +129,16 @@ target_names() { local t; for t in "${TARGETS[@]}"; do echo "${t%% *}"; done; }
 target_of() {
   local t
   for t in "${TARGETS[@]}"; do [ "${t%% *}" != "$1" ] || { echo "${t#* }"; return; }; done
-  die "no target '$1' (have: $(target_names | paste -sd ' ' -), host, pi, all)"
+  die "no target '$1' (have: $(target_names | paste -sd ' ' -), amd64, arm64, armv7, host, pi, all)"
 }
 rust_target() { local t; t=$(target_of "$1"); echo "${t%% *}"; }
+# platform_of <Rust target>: the platform of the Containerfile for it, which picks where its build stage runs (ADR-28)
+platform_of() {
+  case $1 in
+    x86_64-*) echo linux/amd64 ;; aarch64-*) echo linux/arm64 ;; armv7-*) echo linux/arm/v7 ;;
+    *) die "no platform for the Rust target '$1'" ;;
+  esac
+}
 target_cpu() { local t; t=$(target_of "$1"); [ "${t#* }" = "$t" ] || echo "${t#* }"; }
 # host_target: the name of the binary for the machine that runs this
 host_target() {

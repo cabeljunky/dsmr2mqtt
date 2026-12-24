@@ -10,6 +10,7 @@ task build                        # the Raspberry Pi binaries: linux-arm64, linu
 task build -- rpi4-arm64          # one: for the Cortex-A72 of a Pi 4, on Raspberry Pi OS 64-bit
 task build -- host                # for the machine that runs Docker
 task build -- all                 # all of them, and linux-amd64
+task build -- arm64               # every binary of one architecture: amd64, arm64 or armv7
 task test:binaries                # start each one on a QEMU model of the CPU of its Pi
 ```
 
@@ -58,9 +59,10 @@ an allowlist (`.dockerignore`): `Cargo.toml`, `Cargo.lock`, `src/` and `certs/ca
 | `linux/arm64` | Raspberry Pi 3, 4 and 5 with a 64-bit OS |
 | `linux/arm/v7` | Raspberry Pi 2, 3, 4 and 5 with a 32-bit OS |
 
-Every stage but the last runs on the build machine; another architecture is cross-compiled with zig as the C compiler, so the
-build needs no QEMU. The test of another architecture does: Docker Desktop has it; on Linux
-`docker run --privileged --rm tonistiigi/binfmt --install arm,arm64`.
+amd64 and arm/v7 are cross-compiled on the build machine, with zig as the C compiler and linker. arm64 is built on arm64
+(ADR-28): zig cannot link with the fix of the Cortex-A53 erratum (Pi 3, Zero 2) that Rust asks for, Alpine's gcc can. On an
+arm64 computer that is native; on an amd64 one its build stage runs in QEMU, which takes a while. The test of another
+architecture also needs QEMU: Docker Desktop has it; on Linux `docker run --privileged --rm tonistiigi/binfmt --install arm,arm64`.
 
 `task image:push -- <version>` pushes `dsmr2mqtt:dev` to `IMAGE_REPOSITORY` as `<version>-<arch>`; released images for all three
 platforms come from [GitHub Actions](ci.md).
