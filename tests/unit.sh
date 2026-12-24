@@ -44,19 +44,40 @@ cat > "$TMP/bin/crane" <<'EOF'
 echo "crane $*" >> "$HOME/calls"
 [ "$1" != digest ] || echo "sha256:$FAKE_SHA"
 EOF
-# docker build --output: a "binary" that says how it was built
+# docker build --output: a "binary" that says how it was built. A push gets a digest of its platform, the index one of a's.
 cat > "$TMP/bin/docker" <<'EOF'
 #!/bin/bash
 echo "docker $*" >> "$HOME/calls"
-dest='' target='' cpu=''
+[ "$1 $2" != "buildx inspect" ] || exit 1
+if [ "$1 $2 $3" = "buildx imagetools inspect" ]; then
+  # --raw: the index of the three platforms, each with its attestation manifest; else the digest of the index
+  if [ "${*: -1}" = --raw ]; then
+    printf '{"manifests": ['
+    for c in 4 5 6; do
+      printf '{"digest": "sha256:%s", "platform": {"os": "linux"}}, ' "$(printf '%064d' 0 | tr 0 "$c")"
+      printf '{"digest": "sha256:%s", "platform": {"os": "unknown"}}%s' "$(printf '%064d' 0 | tr 0 "$((c + 3))")" "$([ "$c" = 6 ] || echo ,)"
+    done
+    printf ']}\n'
+  else printf 'sha256:%064d\n' 0 | tr 0 a; fi
+  exit
+fi
+dest='' target='' cpu='' metadata='' platform=''
 while [ $# -gt 0 ]; do
   case $1 in
-    --output) dest=${2#type=local,dest=} ;;
+    --output) case $2 in type=local,dest=*) dest=${2#type=local,dest=} ;; esac ;;
+    --metadata-file) metadata=$2 ;;
+    --platform) platform=$2 ;;
     --build-arg) case $2 in RUST_TARGET=*) target=${2#*=} ;; TARGET_CPU=*) cpu=${2#*=} ;; esac ;;
   esac
   shift
 done
 if [ -n "$dest" ]; then mkdir -p "$dest"; echo "binary for $target${cpu:+ on $cpu}" > "$dest/dsmr2mqtt"; fi
+case $platform in linux/amd64) c=1 ;; linux/arm64) c=2 ;; *) c=3 ;; esac
+if [ -n "$metadata" ]; then printf '{"containerimage.digest": "sha256:%064d"}\n' 0 | tr 0 "$c" > "$metadata"; fi
+EOF
+cat > "$TMP/bin/cosign" <<'EOF'
+#!/bin/bash
+echo "cosign $*" >> "$HOME/calls"
 EOF
 # gh: the repository of the checkout, and on GitHub only the ruleset protect-main (id 7)
 cat > "$TMP/bin/gh" <<'EOF'
@@ -67,7 +88,11 @@ case "$*" in
   "api repos/"*"/rulesets --paginate"*) echo "7 protect-main" ;;
 esac
 EOF
-for tool in shellcheck hadolint yamllint jq; do
+# jq: written down, and then the real one, for the scripts that read JSON with it
+REAL_JQ=$(command -v jq)
+# shellcheck disable=SC2016  # expanded by the fake
+printf '#!/bin/bash\necho "jq $*" >> "$HOME/calls"\nexec %q "$@"\n' "$REAL_JQ" > "$TMP/bin/jq"
+for tool in shellcheck hadolint yamllint; do
   # shellcheck disable=SC2016  # expanded by the fake
   printf '#!/bin/bash\necho "%s $*" >> "$HOME/calls"\n' "$tool" > "$TMP/bin/$tool"
 done
@@ -186,13 +211,34 @@ rejects "a push without a repository" "IMAGE_REPOSITORY is empty" -- scripts/ima
 rejects "a push without a release version" "not a version yyyymm.index" IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh push latest
 rejects "a version with a dash, the old form" "not a version yyyymm.index" IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh push 202612-1
 rejects "a platform without an image" "PLATFORM 'linux/riscv64'" PLATFORM=linux/riscv64 -- scripts/image.sh build
-run IMAGE_REPOSITORY=r.test/dsmr FAKE_CPU=aarch64 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push"
-called "the image of each architecture is pushed with its own tag" "docker push r.test/dsmr:202612.0-arm64"
+rejects "a multi-arch image without the push of each architecture" "push the image of each architecture first" \
+  IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 202612.0
+run IMAGE_REPOSITORY=r.test/dsmr REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 -- scripts/image.sh push 202612.0 >/dev/null ||
+  fail "image push" "$(cat "$TMP/calls")"
+called "a push builds in BuildKit of the pinned image, which can attach SBOM and provenance" \
+  "docker buildx create --name dsmr2mqtt-publish --driver docker-container --driver-opt image=m.test/docker/$(pin BUILDKIT_IMAGE)"
+called "the image of each architecture is pushed with its SBOM and provenance" "--sbom=true --provenance=mode=max"
+called "the image of each architecture is pushed by digest, without a tag of its own" \
+  "--output type=image,name=r.test/dsmr,push-by-digest=true,name-canonical=true,push=true"
+not_called "no tag per architecture any more" "r.test/dsmr:202612.0-arm64"
+equal "the digest of the push is kept for the multi-arch image" "sha256:$(printf '%064d' 0 | tr 0 2)" \
+  "$(cat "$TMP/repo/build/image-arm64.digest")"
+run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/amd64 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push amd64"
 run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm/v7 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push armv7"
-called "the image of a 32-bit Raspberry Pi has the tag armv7" "docker push r.test/dsmr:202612.0-armv7"
 run IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 202612.0 >/dev/null || fail "image index"
-called "one tag for the three architectures, and latest" \
-  "imagetools create --tag r.test/dsmr:202612.0 --tag r.test/dsmr:latest r.test/dsmr:202612.0-amd64 r.test/dsmr:202612.0-arm64 r.test/dsmr:202612.0-armv7"
+d1=sha256:$(printf '%064d' 0 | tr 0 1) d2=sha256:$(printf '%064d' 0 | tr 0 2) d3=sha256:$(printf '%064d' 0 | tr 0 3)
+da=sha256:$(printf '%064d' 0 | tr 0 a)
+called "one multi-arch image of the three digests, as the version and latest" \
+  "imagetools create --tag r.test/dsmr:202612.0 --tag r.test/dsmr:latest r.test/dsmr@$d1 r.test/dsmr@$d2 r.test/dsmr@$d3"
+run IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh sign 202612.0 >/dev/null || fail "image sign" "$(cat "$TMP/calls")"
+called "the multi-arch image is signed" "cosign sign --yes r.test/dsmr@$da"
+called "the VEX is attached to the multi-arch image as a signed OpenVEX attestation" \
+  "cosign attest --yes --type openvex --predicate vex/dsmr2mqtt.openvex.json r.test/dsmr@$da"
+called "and to each platform, where a scanner of one platform looks" \
+  "cosign attest --yes --type openvex --predicate vex/dsmr2mqtt.openvex.json r.test/dsmr@sha256:$(printf '%064d' 0 | tr 0 6)"
+not_called "not to the attestation manifests beside the platforms" "r.test/dsmr@sha256:$(printf '%064d' 0 | tr 0 9)"
+run IMAGE_REPOSITORY=r.test/dsmr COSIGN_KEY=k8s://ns/key -- scripts/image.sh sign 202612.0 >/dev/null || fail "image sign with a key"
+called "outside GitHub Actions cosign can sign with a key of COSIGN_KEY" "cosign sign --yes --key k8s://ns/key r.test/dsmr@$da"
 
 # --- versions ----------------------------------------------------------------------------------------
 out=$(run -- scripts/validate.sh versions) || fail "the pins of the repository agree" "$out"
@@ -292,6 +338,20 @@ called "task github:rulesets creates a ruleset that is not there yet" \
 run -- scripts/rulesets.sh apply other/fork >/dev/null || fail "rulesets apply other/fork"
 called "task github:rulesets -- owner/repo sets those of another repository" "gh api --method POST repos/other/fork/rulesets"
 rejects "a repository that is not owner/repo" "give the repository as owner/repo" -- scripts/rulesets.sh apply 'a b'
+
+# --- the VEX (ADR-29): the check, with the real jq ---------------------------------------------------
+vex_check() { (cd "$TMP/repo" && env -i PATH="$PATH" HOME="$TMP" VALIDATE_ONE=1 scripts/validate.sh vex 2>&1); }
+if out=$(vex_check); then pass; else fail "the VEX of the repository is valid OpenVEX" "$out"; fi
+cp "$TMP/repo/vex/dsmr2mqtt.openvex.json" "$TMP/vex.json"
+jq '.statements[0] |= del(.justification, .impact_statement)' "$TMP/vex.json" > "$TMP/repo/vex/dsmr2mqtt.openvex.json"
+if out=$(vex_check); then fail "accepted: a not_affected without a reason"
+elif [[ $out == *"not_affected needs a justification or an impact_statement"* ]]; then pass
+else fail "a not_affected without a reason: wrong message" "$out"; fi
+jq '.statements[1].status = "maybe"' "$TMP/vex.json" > "$TMP/repo/vex/dsmr2mqtt.openvex.json"
+if out=$(vex_check); then fail "accepted: a status that OpenVEX does not have"
+elif [[ $out == *"status maybe"* ]]; then pass
+else fail "a status that OpenVEX does not have: wrong message" "$out"; fi
+cp "$TMP/vex.json" "$TMP/repo/vex/dsmr2mqtt.openvex.json"
 
 # --- publishing on a release (ADR-15) ---------------------------------------------------------------
 # shellcheck disable=SC2016  # expanded by the inner bash

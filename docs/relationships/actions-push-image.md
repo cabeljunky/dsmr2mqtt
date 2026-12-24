@@ -18,7 +18,7 @@ title: "Actions Push Image"
         </tr>
         <tr>
             <th>Description</th>
-            <td>Pushes one image for amd64, arm64 and arm/v7.</td>
+            <td>Pushes amd64, arm64 and arm/v7 by digest with SBOM and provenance, joins them into one multi-arch image, &lt;version&gt; and latest, and attaches the signatures and the VEX.</td>
         </tr>
         <tr>
             <th>Protocol</th>

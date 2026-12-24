@@ -15,7 +15,7 @@ Every version is pinned, so a build gives the same result until someone changes 
 ```sh
 task versions:check                              # pinned and latest versions
 task versions:update                             # update everything
-task versions:update -- rust                     # only one: rust, alpine, devcontainer, calm, tools
+task versions:update -- rust                     # only one: rust, alpine, devcontainer, calm, buildkit, tools
 task versions:update -- rust 1.100.1             # a certain version
 ```
 

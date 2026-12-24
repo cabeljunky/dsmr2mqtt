@@ -4,7 +4,7 @@
 #
 #   scripts/versions.sh check                    the pinned and the latest version of everything
 #   scripts/versions.sh update [name] [version]  update one, or all without a name
-#                                                names: rust, alpine, devcontainer, calm, tools
+#                                                names: rust, alpine, devcontainer, calm, buildkit, tools
 #
 # GITHUB_TOKEN: optional, for a higher limit of the GitHub API. The devcontainer base is on dhi.io: crane uses your
 # docker login. The crates and the GitHub Actions: Dependabot (.github/dependabot.yml).
@@ -12,7 +12,7 @@
 . "$(dirname "$0")/lib.sh"
 require curl jq crane
 
-COMPONENTS=(rust alpine devcontainer calm)
+COMPONENTS=(rust alpine devcontainer calm buildkit)
 
 pinned() { sed -nE "s/^$1=(.*)/\1/p" versions.env; }
 # replace <file> <start of the line> <new line>
@@ -53,6 +53,7 @@ latest() {
     alpine) cur=$(pinned BASE_ALPINE); with_digest docker.io "${cur%@*}" ;;
     devcontainer) cur=$(pinned DEVCONTAINER_BASE); with_digest dhi.io "${cur%@*}" ;;
     calm) curl -fsSL --retry 3 https://registry.npmjs.org/@finos/calm-cli/latest | jq -r .version ;;
+    buildkit) with_digest docker.io "moby/buildkit:$(github moby/buildkit/releases/latest | jq -r .tag_name)" ;;
   esac
 }
 # current <component>: the version as latest gives it
@@ -62,6 +63,7 @@ current() {
     alpine) pinned BASE_ALPINE ;;
     devcontainer) pinned DEVCONTAINER_BASE ;;
     calm) pinned CALM_CLI_VERSION ;;
+    buildkit) pinned BUILDKIT_IMAGE ;;
   esac
 }
 
@@ -125,6 +127,10 @@ update_one() {
       # and the newest build of its Node image, with the same tag
       node=$(pinned CALM_NODE_IMAGE)
       set_pin CALM_NODE_IMAGE "$(with_digest docker.io "${node%@*}")" ;;
+    buildkit)
+      [[ $new == */* ]] || new=moby/buildkit:$new
+      [[ $new == *@sha256:* ]] || new=$(with_digest docker.io "$new")
+      set_pin BUILDKIT_IMAGE "$new" ;;
   esac
   ok "$c: $cur -> $new"
 }

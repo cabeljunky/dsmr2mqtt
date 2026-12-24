@@ -16,7 +16,7 @@ A merge to `main` publishes, after all builds and tests:
 | --- | --- |
 | the binaries and `SHA256SUMS` | the GitHub release `<version>` |
 | the Helm chart `dsmr2mqtt-<version>.0.tgz` | the GitHub release, and `oci://<CHART_REPOSITORY>/dsmr2mqtt` |
-| the image, for three platforms | `<IMAGE_REPOSITORY>:<version>` and `:latest`; without `IMAGE_REPOSITORY` in `ENV_FILE`, `ghcr.io/<owner>/<repo>` |
+| the image, one multi-arch image of three platforms, with SBOM, provenance and a signed VEX ([building](building.md#sbom-and-vex)) | `<IMAGE_REPOSITORY>:<version>` and `:latest`; without `IMAGE_REPOSITORY` in `ENV_FILE`, `ghcr.io/<owner>/<repo>` |
 
 | Platform | Built on |
 | --- | --- |
@@ -27,7 +27,8 @@ A merge to `main` publishes, after all builds and tests:
 The binaries the same way (ADR-28): `binaries-build` makes the arm64 ones on an arm64 runner and the amd64 and armv7 ones on
 an amd64 runner; `binaries` puts them together, starts each on a QEMU model of its Pi, and makes `SHA256SUMS`.
 
-Each platform is pushed as `<version>-amd64`, `-arm64` and `-armv7` first; those stay in the registry. Runs on `main` wait for
+Each platform is pushed by digest only, without a tag, with its SBOM and provenance; the job `release` makes the multi-arch
+image of the three, and signs it with cosign without a key (`id-token: write`; Sigstore's public log). Runs on `main` wait for
 each other, so two releases never get the same version.
 
 ## Set up once

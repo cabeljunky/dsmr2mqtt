@@ -164,8 +164,6 @@ How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-15, A
 - `tests/unit.sh`: "task build -- amd64 armv7 makes the others"
 - `tests/binaries.sh`: "every binary starts on a model of the CPU of its Raspberry Pi"
 - `tests/binaries.sh`: "a binary for every Raspberry Pi 2, 3, 4 and 5"
-- `tests/unit.sh`: "the image of each architecture is pushed with its own tag"
-- `tests/unit.sh`: "one tag for the three architectures, and latest"
 - `tests/unit.sh`: "in GitHub Actions a release publishes to ghcr.io of the repository"
 - `tests/unit.sh`: "a repository of ENV_FILE wins over ghcr.io"
 - `tests/unit.sh`: "outside GitHub Actions nothing is published without IMAGE_REPOSITORY"
@@ -272,3 +270,29 @@ How: [Rules of main](../CONTRIBUTING.md#rules-of-main), [Names](../CONTRIBUTING.
 
 Not tested: the rulesets on GitHub itself, and `scripts/rulesets.sh` against the real API (the tests use a fake `gh`).
 After a change of a file, an admin runs `task github:rulesets`.
+
+## UC-17: Know what is in the image, where it comes from, and which findings do not apply
+
+`docker pull` of a release gives the image of my platform from one multi-arch tag. Its SBOM lists the crates in the binary, its
+provenance says how it was built, and a signed VEX says which findings of a scanner do not apply, and why; cosign shows that
+the release workflow of this repository made it.
+
+How: [Building](building.md#sbom-and-vex), [GitHub Actions](ci.md). Design: ADR-28, ADR-29.
+
+- `tests/unit.sh`: "the image of each architecture is pushed with its SBOM and provenance"
+- `tests/unit.sh`: "the image of each architecture is pushed by digest, without a tag of its own"
+- `tests/unit.sh`: "a push builds in BuildKit of the pinned image, which can attach SBOM and provenance"
+- `tests/unit.sh`: "one multi-arch image of the three digests, as the version and latest"
+- `tests/unit.sh`: "the multi-arch image is signed"
+- `tests/unit.sh`: "the VEX is attached to the multi-arch image as a signed OpenVEX attestation"
+- `tests/unit.sh`: "and to each platform, where a scanner of one platform looks"
+- `tests/unit.sh`: "not to the attestation manifests beside the platforms"
+- `tests/unit.sh`: "outside GitHub Actions cosign can sign with a key of COSIGN_KEY"
+- `tests/unit.sh`: "the VEX of the repository is valid OpenVEX"
+- `tests/unit.sh`: "accepted: a not_affected without a reason"
+- `tests/unit.sh`: "accepted: a status that OpenVEX does not have"
+
+Not tested here: the signing without a key, which only works in GitHub Actions; the first release does it. Tested by hand
+with a local registry: the three pushes by digest, the multi-arch image with the SBOM and provenance of each platform, the
+crates in the SBOM, the VEX attestation with a cosign key, and grype that leaves out the findings of the VEX. The truth of a
+VEX statement is not tested: it is a review.

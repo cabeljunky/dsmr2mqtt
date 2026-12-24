@@ -1,0 +1,71 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/cabeljunky/dsmr2mqtt/blob/main/vex/dsmr2mqtt.openvex.json",
+  "author": "dsmr2mqtt maintainers",
+  "role": "Project maintainer",
+  "timestamp": "2026-12-24T00:00:00Z",
+  "version": 1,
+  "tooling": "by hand: docs/building.md#sbom-and-vex",
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-82j2-j2ch-gfr8",
+        "description": "rustls-webpki: Denial of service via panic on malformed CRL BIT STRING"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/dsmr2mqtt",
+          "subcomponents": [{ "@id": "pkg:cargo/rustls-webpki@0.102.8" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "rumqttc 0.25.1 depends on rustls-webpki 0.102.8 only for its error type webpki::Error (rumqttc src/tls.rs). Certificates are verified by rustls 0.23 with rustls-webpki 0.103.17, which has the fix; dsmr2mqtt does not use rustls-webpki itself, and reads no CRLs."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-pwjx-qhcg-rvj4",
+        "description": "webpki: CRLs not considered authoritative by Distribution Point due to faulty matching logic"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/dsmr2mqtt",
+          "subcomponents": [{ "@id": "pkg:cargo/rustls-webpki@0.102.8" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "rumqttc 0.25.1 depends on rustls-webpki 0.102.8 only for its error type webpki::Error (rumqttc src/tls.rs). Certificates are verified by rustls 0.23 with rustls-webpki 0.103.17, which has the fix; dsmr2mqtt does not use rustls-webpki itself, and reads no CRLs."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-965h-392x-2mh5",
+        "description": "webpki: Name constraints for URI names were incorrectly accepted"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/dsmr2mqtt",
+          "subcomponents": [{ "@id": "pkg:cargo/rustls-webpki@0.102.8" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "rumqttc 0.25.1 depends on rustls-webpki 0.102.8 only for its error type webpki::Error (rumqttc src/tls.rs). Certificates are verified by rustls 0.23 with rustls-webpki 0.103.17, which has the fix; dsmr2mqtt does not use rustls-webpki itself."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-xgp8-3hg3-c2mh",
+        "description": "webpki: Name constraints were accepted for certificates asserting a wildcard name"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/dsmr2mqtt",
+          "subcomponents": [{ "@id": "pkg:cargo/rustls-webpki@0.102.8" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "rumqttc 0.25.1 depends on rustls-webpki 0.102.8 only for its error type webpki::Error (rumqttc src/tls.rs). Certificates are verified by rustls 0.23 with rustls-webpki 0.103.17, which has the fix; dsmr2mqtt does not use rustls-webpki itself."
+    }
+  ]
+}
