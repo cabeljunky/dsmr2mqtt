@@ -286,7 +286,7 @@
       "unique-id": "github-actions",
       "node-type": "service",
       "name": "GitHub Actions",
-      "description": "validate, names, build and versions: the checks of every pull request; every merge to main is a release, yyyymm.index, with the binaries.",
+      "description": "validate, names, build and versions: the checks of every pull request; every merge to main is a release, yyyy.m.index, with the binaries.",
       "metadata": {
         "source": ".github/workflows/"
       }
@@ -1143,12 +1143,12 @@
           "UC-16"
         ],
         "decisions": [
-          "ADR-15",
           "ADR-17",
           "ADR-22",
           "ADR-24",
           "ADR-25",
-          "ADR-26"
+          "ADR-26",
+          "ADR-31"
         ]
       },
       "transitions": [
@@ -1180,12 +1180,12 @@
         {
           "relationship-unique-id": "actions-push-image",
           "sequence-number": 6,
-          "description": "The next yyyymm.index to IMAGE_REPOSITORY: :202612.0 and :latest"
+          "description": "The next yyyy.m.index to IMAGE_REPOSITORY: :2026.12.0 and :latest"
         },
         {
           "relationship-unique-id": "actions-push-chart",
           "sequence-number": 7,
-          "description": "The chart: oci://.../charts/dsmr2mqtt:202612.0.0"
+          "description": "The chart: oci://.../charts/dsmr2mqtt:2026.12.0"
         },
         {
           "relationship-unique-id": "platform-pulls-image",

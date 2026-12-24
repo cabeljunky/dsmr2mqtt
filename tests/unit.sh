@@ -177,11 +177,11 @@ equal "task build -- amd64 armv7 makes the others" \
   "linux-amd64 linux-armv7 rpi2-armv7 rpi3-armv7 rpi4-armv7 rpi5-armv7" \
   "$(find "$TMP/repo/build" -name 'dsmr2mqtt-*' -exec basename {} \; | sed 's/dsmr2mqtt-//' | sort | xargs)"
 rm -rf "$TMP/repo/build"
-run FAKE_CPU=x86_64 VERSION=202612.3 -- scripts/build.sh host >/dev/null || fail "build for the host"
+run FAKE_CPU=x86_64 VERSION=2026.12.3 -- scripts/build.sh host >/dev/null || fail "build for the host"
 equal "a binary for the machine itself" "binary for x86_64-unknown-linux-musl" "$(cat "$TMP/repo/build/dsmr2mqtt-linux-amd64")"
-called "the binaries report the version of the release" "--build-arg VERSION=202612.3"
+called "the binaries report the version of the release" "--build-arg VERSION=2026.12.3"
 rejects "a target that does not exist" "no target 'riscv64'" -- scripts/build.sh riscv64
-rejects "a version that is not a release" "not a version yyyymm.index" VERSION=1.2.3 -- scripts/build.sh host
+rejects "a version that is not a release" "not a version yyyy.m.index" VERSION=1.2.3 -- scripts/build.sh host
 
 # --- the devcontainer --------------------------------------------------------------------------------
 equal "in the devcontainer a command just runs" "hello" "$(run DSMR2MQTT_DEVCONTAINER=1 -- scripts/devcontainer.sh echo hello)"
@@ -190,7 +190,7 @@ run FAKE_OS=Linux -- scripts/devcontainer.sh scripts/build.sh pi >/dev/null || f
 called "task build runs in the devcontainer service of .devcontainer/compose.yaml, after compose.yaml for its .env" \
   "docker compose --file compose.yaml --file .devcontainer/compose.yaml run --rm --build --quiet-build --quiet-pull --no-TTY --interactive=false"
 called "on Linux the files keep the owner of the caller" "--user $(id -u):$(id -g) --env HOME=/tmp devcontainer scripts/build.sh pi"
-run FAKE_OS=Darwin PLATFORM=linux/arm/v7 VERSION=202612.0 SOME_TOKEN=x DEVCONTAINER_ENV="SOME_TOKEN VERSION" \
+run FAKE_OS=Darwin PLATFORM=linux/arm/v7 VERSION=2026.12.0 SOME_TOKEN=x DEVCONTAINER_ENV="SOME_TOKEN VERSION" \
   -- scripts/devcontainer.sh cargo test >/dev/null || fail "devcontainer on a Mac"
 not_called "on a Mac Docker Desktop keeps the owner" "--user"
 called "on a Mac the command runs after the socket gets the group docker" "devcontainer bash -c sudo chgrp docker /var/run/docker.sock"
@@ -217,23 +217,23 @@ called "the image is built from the pinned base images" "--build-arg BASE_RUST=$
 called "the base images come from the mirror of .env" "--build-arg REGISTRY_DOCKER_IO=m.test/docker"
 called "a build without a release is dev" "--build-arg VERSION=dev"
 run ALPINE_MIRROR=https://m.test/alpine CARGO_REGISTRY_MIRROR=sparse+https://m.test/cargo/ CARGO_REGISTRY_MIRROR_TOKEN=s3cret \
-  PLATFORM=linux/arm/v7 VERSION=202612.0 -- scripts/image.sh build >/dev/null || fail "image build with mirrors"
+  PLATFORM=linux/arm/v7 VERSION=2026.12.0 -- scripts/image.sh build >/dev/null || fail "image build with mirrors"
 called "the packages in the image build come from the mirrors of .env" \
   "--build-arg ALPINE_MIRROR=https://m.test/alpine --build-arg CARGO_REGISTRY_MIRROR=sparse+https://m.test/cargo/"
 called "the token of the crates mirror is a build secret" "--secret id=cargo_mirror_token,env=CARGO_REGISTRY_MIRROR_TOKEN"
 not_called "the token is not a build argument" "s3cret"
 called "an image for a Raspberry Pi with a 32-bit OS" "--platform linux/arm/v7"
-called "the image of a release reports its version" "--build-arg VERSION=202612.0"
+called "the image of a release reports its version" "--build-arg VERSION=2026.12.0"
 # shellcheck disable=SC2016  # the text of the file
 if grep -qF 'image: ${IMAGE_REPOSITORY:-dsmr2mqtt}:${IMAGE_TAG:-dev}' compose.yaml; then pass
 else fail "compose.yaml runs the image of your registry"; fi
-rejects "a push without a repository" "IMAGE_REPOSITORY is empty" -- scripts/image.sh push 202612.0
-rejects "a push without a release version" "not a version yyyymm.index" IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh push latest
-rejects "a version with a dash, the old form" "not a version yyyymm.index" IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh push 202612-1
+rejects "a push without a repository" "IMAGE_REPOSITORY is empty" -- scripts/image.sh push 2026.12.0
+rejects "a push without a release version" "not a version yyyy.m.index" IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh push latest
+rejects "the old form yyyymm.index" "not a version yyyy.m.index" IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh push 202612.1
 rejects "a platform without an image" "PLATFORM 'linux/riscv64'" PLATFORM=linux/riscv64 -- scripts/image.sh build
 rejects "a multi-arch image without the push of each architecture" "push the image of each architecture first" \
-  IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 202612.0
-run REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 VERSION=202612.0 -- scripts/image.sh stage >/dev/null ||
+  IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 2026.12.0
+run REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 VERSION=2026.12.0 -- scripts/image.sh stage >/dev/null ||
   fail "image stage" "$(cat "$TMP/calls")"
 called "the image is built in BuildKit of the pinned image, which can attach SBOM and provenance" \
   "docker buildx create --name dsmr2mqtt-publish --driver docker-container --driver-opt image=m.test/docker/$(pin BUILDKIT_IMAGE)"
@@ -247,33 +247,33 @@ equal "the index of the image is what crane pushes, so the published digest is t
                        else shasum -a 256 "$TMP/repo/build/image-arm64/index.json"; fi | cut -d' ' -f1)"
 rejects "Docker with another image than the one that was built" "not the image of build/image-arm64" \
   PLATFORM=linux/arm64 FAKE_LOADED=sha256:other -- scripts/image.sh stage
-run REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 VERSION=202612.0 -- scripts/image.sh stage >/dev/null || fail "image stage again"
+run REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 VERSION=2026.12.0 -- scripts/image.sh stage >/dev/null || fail "image stage again"
 staged=$(cat "$TMP/repo/build/image-arm64.digest")
-run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push" "$(cat "$TMP/calls")"
+run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 -- scripts/image.sh push 2026.12.0 >/dev/null || fail "image push" "$(cat "$TMP/calls")"
 called "the tested image is pushed as it is, by digest, without a tag of its own" "crane push --index build/image-arm64 r.test/dsmr"
 not_called "a push builds nothing: what was tested is what is published" "docker buildx build"
-not_called "no tag per architecture any more" "r.test/dsmr:202612.0-arm64"
+not_called "no tag per architecture any more" "r.test/dsmr:2026.12.0-arm64"
 rejects "a push of another image than the tested one" "not the tested r.test/dsmr@$staged" \
-  IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 FAKE_PUSHED=sha256:other -- scripts/image.sh push 202612.0
-rejects "a push of a staged image of another version" "the staged image is version '202612.0', not 202612.1" \
-  IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 -- scripts/image.sh push 202612.1
+  IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 FAKE_PUSHED=sha256:other -- scripts/image.sh push 2026.12.0
+rejects "a push of a staged image of another version" "the staged image is version '2026.12.0', not 2026.12.1" \
+  IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 -- scripts/image.sh push 2026.12.1
 for p in linux/amd64 linux/arm/v7; do
-  run PLATFORM=$p VERSION=202612.0 -- scripts/image.sh stage >/dev/null || fail "image stage $p"
-  run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=$p -- scripts/image.sh push 202612.0 >/dev/null || fail "image push $p"
+  run PLATFORM=$p VERSION=2026.12.0 -- scripts/image.sh stage >/dev/null || fail "image stage $p"
+  run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=$p -- scripts/image.sh push 2026.12.0 >/dev/null || fail "image push $p"
 done
 d1=$(cat "$TMP/repo/build/image-amd64.digest") d2=$staged d3=$(cat "$TMP/repo/build/image-armv7.digest")
-run IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 202612.0 >/dev/null || fail "image index"
+run IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 2026.12.0 >/dev/null || fail "image index"
 da=sha256:$(printf '%064d' 0 | tr 0 a)
 called "one multi-arch image of the three digests, as the version and latest" \
-  "imagetools create --tag r.test/dsmr:202612.0 --tag r.test/dsmr:latest r.test/dsmr@$d1 r.test/dsmr@$d2 r.test/dsmr@$d3"
-run IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh sign 202612.0 >/dev/null || fail "image sign" "$(cat "$TMP/calls")"
+  "imagetools create --tag r.test/dsmr:2026.12.0 --tag r.test/dsmr:latest r.test/dsmr@$d1 r.test/dsmr@$d2 r.test/dsmr@$d3"
+run IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh sign 2026.12.0 >/dev/null || fail "image sign" "$(cat "$TMP/calls")"
 called "the multi-arch image is signed" "cosign sign --yes r.test/dsmr@$da"
 called "the VEX is attached to the multi-arch image as a signed OpenVEX attestation" \
   "cosign attest --yes --type openvex --predicate vex/dsmr2mqtt.openvex.json r.test/dsmr@$da"
 called "and to each platform, where a scanner of one platform looks" \
   "cosign attest --yes --type openvex --predicate vex/dsmr2mqtt.openvex.json r.test/dsmr@sha256:$(printf '%064d' 0 | tr 0 6)"
 not_called "not to the attestation manifests beside the platforms" "r.test/dsmr@sha256:$(printf '%064d' 0 | tr 0 9)"
-run IMAGE_REPOSITORY=r.test/dsmr COSIGN_KEY=k8s://ns/key -- scripts/image.sh sign 202612.0 >/dev/null || fail "image sign with a key"
+run IMAGE_REPOSITORY=r.test/dsmr COSIGN_KEY=k8s://ns/key -- scripts/image.sh sign 2026.12.0 >/dev/null || fail "image sign with a key"
 called "outside GitHub Actions cosign can sign with a key of COSIGN_KEY" "cosign sign --yes --key k8s://ns/key r.test/dsmr@$da"
 
 # --- versions ----------------------------------------------------------------------------------------
@@ -389,7 +389,7 @@ elif [[ $out == *"status maybe"* ]]; then pass
 else fail "a status that OpenVEX does not have: wrong message" "$out"; fi
 cp "$TMP/vex.json" "$TMP/repo/vex/dsmr2mqtt.openvex.json"
 
-# --- publishing on a release (ADR-15) ---------------------------------------------------------------
+# --- publishing on a release (ADR-31) ---------------------------------------------------------------
 # shellcheck disable=SC2016  # expanded by the inner bash
 lib_repo='. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"'
 equal "in GitHub Actions a release publishes to ghcr.io of the repository" "ghcr.io/owner/dsmr2mqtt" \
@@ -402,19 +402,26 @@ equal "outside GitHub Actions nothing is published without IMAGE_REPOSITORY" "" 
 # --- release versions ------------------------------------------------------------------------------
 # shellcheck source=../scripts/version.sh
 . scripts/version.sh
-equal "the index starts at 0" 202612.0 "$(next_version 202612)"
-equal "one more than the highest of the month" 202612.3 "$(next_version 202612 202612.0 202612.2 202612.1)"
-equal "numbers, not text: 10 after 9" 202612.11 "$(next_version 202612 202612.9 202612.10)"
-equal "other months do not count" 202701.0 "$(next_version 202701 202612.5 202611.0)"
-equal "other tags do not count" 202612.1 "$(next_version 202612 202612.0 v1.0.0 202612.x 202612.01 202612.0-rc)"
-for v in 202612.0 202612.15; do if valid_version "$v"; then pass; else fail "$v is a version"; fi; done
-for v in 202612-0 202613.0 202612.01 1.2.3; do if valid_version "$v"; then fail "$v is not a version"; else pass; fi; done
+equal "the index starts at 0" 2026.12.0 "$(next_version 2026.12)"
+equal "one more than the highest of the month" 2026.12.3 "$(next_version 2026.12 2026.12.0 2026.12.2 2026.12.1)"
+equal "numbers, not text: 10 after 9" 2026.12.11 "$(next_version 2026.12 2026.12.9 2026.12.10)"
+equal "other months do not count" 2027.1.0 "$(next_version 2027.1 2026.12.5 2026.11.0 2027.10.0 2027.11.2)"
+equal "other tags do not count, also the old form yyyymm.index" 2026.12.1 \
+  "$(next_version 2026.12 2026.12.0 v1.0.0 2026.12.x 2026.12.01 2026.12.0-rc 202612.5 2026x12.7)"
+for v in 2026.12.0 2026.1.15 2027.9.0; do if valid_version "$v"; then pass; else fail "$v is a version"; fi; done
+for v in 202612.0 2026.01.0 2026.13.0 2026.0.0 2026.12.01 2026.12 1.2.3 2026-12-0; do
+  if valid_version "$v"; then fail "$v is not a version"; else pass; fi
+done
+if [[ $(this_month) =~ ^[0-9]{4}\.[1-9][0-9]?$ ]]; then pass; else fail "this month without a leading 0, as semver wants: $(this_month)"; fi
 # version.sh reads the tags, so it gets a repository of its own
 git -C "$TMP/repo" init -q
 git -C "$TMP/repo" -c user.name=test -c user.email=test@localhost -c commit.gpgsign=false commit -q --allow-empty -m test
-for tag in 202612.0 202612.9 202612.10 v1.0.0 202612-12 202701.x 202702.0; do git -C "$TMP/repo" -c tag.gpgsign=false tag "$tag"; done
-equal "the next release from the tags of the repository" "202612.11|202701.0|202702.1" \
-  "$(run -- scripts/version.sh next 202612)|$(run -- scripts/version.sh next 202701)|$(run -- scripts/version.sh next 202702)"
+for tag in 2026.12.0 2026.12.9 2026.12.10 v1.0.0 202612.12 2027.1.x 2027.10.4 2027.2.0; do
+  git -C "$TMP/repo" -c tag.gpgsign=false tag "$tag"
+done
+equal "the next release from the tags of the repository" "2026.12.11|2027.1.0|2027.2.1" \
+  "$(run -- scripts/version.sh next 2026.12)|$(run -- scripts/version.sh next 2027.1)|$(run -- scripts/version.sh next 2027.2)"
+rejects "a month with a leading 0" "not a month yyyy.m" -- scripts/version.sh next 2027.01
 
 [ "$failed" = 0 ] || { echo "$failed of $count unit tests failed" >&2; exit 1; }
 echo "OK    $count unit tests"

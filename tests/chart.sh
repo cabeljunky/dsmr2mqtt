@@ -42,7 +42,7 @@ render openbao-store --set mqtt.username=dsmr --set openbao.enabled=true --set o
 expect "one pod, the old one gone first" "1 Recreate" "$(get defaults Deployment '.spec.replicas + " " + .spec.strategy.type')"
 expect "image of the chart's release" "ghcr.io/cabeljunky/dsmr2mqtt:latest" "$(get defaults Deployment '.spec.template.spec.containers[0].image')"
 expect "image pinned by digest" \
-  "registry.example.com/home/dsmr2mqtt:202612.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" \
+  "registry.example.com/home/dsmr2mqtt:2026.12.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" \
   "$(get full Deployment '.spec.template.spec.containers[0].image')"
 expect "probes on the health port" "/startupz /livez /readyz" \
   "$(get defaults Deployment '.spec.template.spec.containers[0] | [.startupProbe, .livenessProbe, .readinessProbe] | map(.httpGet.path) | join(" ")')"

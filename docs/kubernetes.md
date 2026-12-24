@@ -12,7 +12,7 @@ kubectl label node <node with the P1 cable> dsmr2mqtt/p1=true
 kubectl create namespace dsmr
 kubectl -n dsmr create secret generic mqtt --from-literal=mqtt_password=<password>
 
-helm install dsmr2mqtt oci://ghcr.io/<owner>/charts/dsmr2mqtt --version 202612.0.0 -n dsmr \
+helm install dsmr2mqtt oci://ghcr.io/<owner>/charts/dsmr2mqtt --version 2026.12.0 -n dsmr \
   --set mqtt.host=mosquitto.mqtt.svc --set mqtt.username=dsmr --set mqtt.existingSecret=mqtt \
   --set-string 'nodeSelector.dsmr2mqtt/p1=true' --set serial.privileged=true
 helm test dsmr2mqtt -n dsmr
@@ -22,9 +22,9 @@ From a checkout: `helm install dsmr2mqtt charts/dsmr2mqtt …`; it then runs `im
 
 ## Versions
 
-The chart of release `202612.0` has version `202612.0.0` (a chart version has to be semver) and `appVersion` `202612.0`: it
-runs the image of the same release, unless `image.tag` or `image.digest` says otherwise. The chart in the repository has
-version `0.0.0` and runs `latest`.
+The chart of release `2026.12.0` has the version and `appVersion` `2026.12.0` (ADR-31): it runs the image of the same release, unless `image.tag` or `image.digest` says otherwise. The chart in the repository has
+version `0.0.0` and runs `latest`. The charts of the releases before, `202612.0.0` to `202612.2.0`, are higher in semver than
+every new one: give `--version`.
 
 ## Values
 

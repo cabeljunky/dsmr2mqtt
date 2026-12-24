@@ -2,11 +2,10 @@
 # The Helm chart of dsmr2mqtt, charts/dsmr2mqtt (ADR-17).
 #
 #   scripts/chart.sh lint                    helm lint --strict, with the defaults and with each file of charts/dsmr2mqtt/ci
-#   scripts/chart.sh package <version> [dir] build/dsmr2mqtt-<version>.0.tgz (or in dir), for the image of that release
+#   scripts/chart.sh package <version> [dir] build/dsmr2mqtt-<version>.tgz (or in dir), for the image of that release
 #   scripts/chart.sh push <version> [dir]    push that package to oci://CHART_REPOSITORY
 #
-# A chart version has to be semver, so the release 202612.0 is the chart 202612.0.0; its appVersion and image tag are
-# 202612.0. The package points at IMAGE_REPOSITORY:<version> when IMAGE_REPOSITORY is set (.env): a release installs from
+# A release, 2026.12.0, is semver, so it is the version of the chart as well as its appVersion and image tag (ADR-31). The package points at IMAGE_REPOSITORY:<version> when IMAGE_REPOSITORY is set (.env): a release installs from
 # your registry. CHART_REPOSITORY (.env) defaults to the folder of IMAGE_REPOSITORY with /charts, such as
 # ghcr.io/me/charts. Log in first: helm registry login <host>.
 # shellcheck source=lib.sh
@@ -35,9 +34,9 @@ cmd_package() {
     REPO=$IMAGE_REPOSITORY yq -i '.image.repository = strenv(REPO)' "$tmp/dsmr2mqtt/values.yaml"
   fi
   helm lint --strict --quiet "$tmp/dsmr2mqtt" >/dev/null
-  helm package "$tmp/dsmr2mqtt" --version "$v.0" --app-version "$v" --destination "$dir" >/dev/null
+  helm package "$tmp/dsmr2mqtt" --version "$v" --app-version "$v" --destination "$dir" >/dev/null
   rm -rf "$tmp"
-  ok "chart $dir/dsmr2mqtt-$v.0.tgz (image ${IMAGE_REPOSITORY:-$(yq '.image.repository' "$CHART/values.yaml")}:$v)"
+  ok "chart $dir/dsmr2mqtt-$v.tgz (image ${IMAGE_REPOSITORY:-$(yq '.image.repository' "$CHART/values.yaml")}:$v)"
 }
 
 cmd_push() {
@@ -46,9 +45,9 @@ cmd_push() {
   repository=${CHART_REPOSITORY:-}
   if [ -z "$repository" ] && [ -n "${IMAGE_REPOSITORY:-}" ]; then repository=${IMAGE_REPOSITORY%/*}/charts; fi
   [ -n "$repository" ] || die "CHART_REPOSITORY and IMAGE_REPOSITORY are empty: set one in .env"
-  [ -f "$dir/dsmr2mqtt-$v.0.tgz" ] || die "no $dir/dsmr2mqtt-$v.0.tgz: scripts/chart.sh package $v first"
+  [ -f "$dir/dsmr2mqtt-$v.tgz" ] || die "no $dir/dsmr2mqtt-$v.tgz: scripts/chart.sh package $v first"
   require helm
-  helm push "$dir/dsmr2mqtt-$v.0.tgz" "oci://${repository#oci://}"
+  helm push "$dir/dsmr2mqtt-$v.tgz" "oci://${repository#oci://}"
   ok "chart oci://${repository#oci://}/dsmr2mqtt:$v.0"
 }
 

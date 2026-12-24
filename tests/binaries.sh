@@ -34,7 +34,7 @@ for name in $(target_names); do
   file=$dir/dsmr2mqtt-$name
   [ -f "$file" ] || continue
   read -r -a cmd <<< "$(qemu "$(rust_target "$name")" "$(target_cpu "$name")")"
-  if out=$("${cmd[@]}" "$file" --version 2>&1) && grep -qE '^dsmr2mqtt (dev|[0-9]{6}\.[0-9]+)$' <<< "$out"; then
+  if out=$("${cmd[@]}" "$file" --version 2>&1) && grep -qE '^dsmr2mqtt (dev|[0-9]{4}\.[0-9]{1,2}\.[0-9]+)$' <<< "$out"; then
     pass; printf 'OK    %-12s on %s %s: %s\n' "$name" "${cmd[0]#qemu-}" "${cmd[2]}" "$out"
     case $name in rpi*) boards="$boards ${name%%-*}" ;; esac
   else

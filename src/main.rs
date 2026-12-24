@@ -499,15 +499,14 @@ mod tests {
     #[test]
     fn version_is_dev_or_a_release() {
         let v = dsmr2mqtt::VERSION;
-        let release = v.split_once('.').is_some_and(|(month, index)| {
-            month.len() == 6
-                && month.bytes().all(|b| b.is_ascii_digit())
-                && (1..=12).contains(&month[4..].parse::<u8>().unwrap_or(0))
-                && !index.is_empty()
-                && index.bytes().all(|b| b.is_ascii_digit())
-                && (index == "0" || !index.starts_with('0'))
-        });
-        assert!(v == "dev" || release, "version {v:?} is not dev or yyyymm.index");
+        // semver numbers: digits, no leading 0
+        let number =
+            |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && (n == "0" || !n.starts_with('0'));
+        let parts: Vec<&str> = v.split('.').collect();
+        let release = matches!(parts[..], [year, month, index]
+            if number(year) && year.len() == 4 && number(month)
+                && (1..=12).contains(&month.parse::<u8>().unwrap_or(0)) && number(index));
+        assert!(v == "dev" || release, "version {v:?} is not dev or yyyy.m.index");
     }
 
     #[test]

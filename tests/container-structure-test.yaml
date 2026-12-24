@@ -52,7 +52,7 @@ commandTests:
   - name: "the binary runs: loader and libraries present"
     command: /usr/local/bin/dsmr2mqtt
     args: ["--version"]
-    expectedOutput: ["^dsmr2mqtt (dev|\\d{6}\\.\\d+)\\n$"]
+    expectedOutput: ["^dsmr2mqtt (dev|\\d{4}\\.\\d{1,2}\\.\\d+)\\n$"]
   - name: help lists the config file and environment variables
     command: /usr/local/bin/dsmr2mqtt
     args: ["--help"]

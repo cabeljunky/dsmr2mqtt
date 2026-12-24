@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 # Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests them: for a pull
-# request that changes the code, and on every merge to main. A merge to main is also a release (ADR-15): a tag yyyymm.index
+# request that changes the code, and on every merge to main. A merge to main is also a release (ADR-31): a tag yyyy.m.index
 # and a GitHub release with the binaries, their checksums and the Helm chart (docs/versions.md#release). The image and the
 # chart are published from main only: to IMAGE_REPOSITORY of ENV_FILE, or else to ghcr.io/<owner>/<repo> (docs/ci.md).
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
