@@ -2,11 +2,13 @@
 .env
 # build output
 /target/
+build/
 /dist/
 .task/
 # work files of docs/tooling
 docs/tooling/.work/
 __pycache__/
 # IDE
+.idea
 .idea/workspace.xml
 .idea/shelf/
