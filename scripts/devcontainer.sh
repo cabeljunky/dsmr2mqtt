@@ -24,8 +24,9 @@ args=(compose --file compose.yaml --profile devcontainer run --rm --build --quie
 for name in $(sed -nE 's/^#? ?([A-Z][A-Z0-9_]*)=.*/\1/p' .env.example | grep -vx CONTAINER_ENGINE) \
   VERSION CARGO_REGISTRY_MIRROR_TOKEN ${DEVCONTAINER_ENV:-}; do
   [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "DEVCONTAINER_ENV: not a variable name: $name"
-  [ -n "${!name:-}" ] && ! in_list "$name" ${passed[@]+"${passed[@]}"} || continue
-  passed+=("$name") args+=(--env "$name")
+  if [ -n "${!name:-}" ] && ! in_list "$name" ${passed[@]+"${passed[@]}"}; then
+    passed+=("$name") args+=(--env "$name")
+  fi
 done
 # The base of the devcontainer, from versions.env and .env: compose.yaml reads it from the environment
 export DEVCONTAINER_BASE REGISTRY_DHI_IO

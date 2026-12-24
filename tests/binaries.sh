@@ -44,7 +44,11 @@ done
 # with all of them built: one for each board
 if [ -f "$dir/dsmr2mqtt-rpi5-arm64" ]; then
   got=$(tr ' ' '\n' <<< "$boards" | sed '/^$/d' | sort -u | xargs)
-  if [ "$got" = "rpi2 rpi3 rpi4 rpi5" ]; then pass; else fail "a binary for every Raspberry Pi 2, 3, 4 and 5" "      got: $got"; fi
+  if [ "$got" = "rpi2 rpi3 rpi4 rpi5" ]; then
+    ok "a binary for every Raspberry Pi 2, 3, 4 and 5"
+  else
+    fail "a binary for every Raspberry Pi 2, 3, 4 and 5" "      got: $got"
+  fi
 fi
 
 [ "$failed" = 0 ] || die "$failed of $count binary tests failed"
