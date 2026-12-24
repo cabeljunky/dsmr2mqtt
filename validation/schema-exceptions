@@ -10,3 +10,5 @@ charts/*/templates/tests/*
 tests/container-structure-test.yaml
 # Kubernetes manifests of several kinds in one file: kubeconform checks them (task validate -- chart)
 examples/kubernetes/*.yaml
+# OpenVEX: its schema refuses a $schema key; task validate -- vex checks it
+vex/*.openvex.json

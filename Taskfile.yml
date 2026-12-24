@@ -100,9 +100,19 @@ tasks:
       - scripts/image.sh build {{.CLI_ARGS}}
 
   image:push:
-    desc: "Push dsmr2mqtt:dev to IMAGE_REPOSITORY as <version>-<arch>. Usage: task image:push -- <version>"
+    desc: "Build the image for PLATFORM with SBOM and provenance, and push it to IMAGE_REPOSITORY by digest. Usage: task image:push -- <version>"
     cmds:
       - scripts/image.sh push {{.CLI_ARGS}}
+
+  image:index:
+    desc: "One multi-arch image, IMAGE_REPOSITORY:<version> and latest, of the pushed digests. Usage: task image:index -- <version>"
+    cmds:
+      - scripts/image.sh index {{.CLI_ARGS}}
+
+  image:sign:
+    desc: "Sign the multi-arch image and its platforms with cosign, and attach the VEX. Usage: task image:sign -- <version>"
+    cmds:
+      - scripts/image.sh sign {{.CLI_ARGS}}
 
   github:rulesets:
     desc: "Create or update the rulesets of .github/rulesets on GitHub, with your gh login. Usage: task github:rulesets -- [owner/repo]"

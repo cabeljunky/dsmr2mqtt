@@ -5,7 +5,7 @@ Every version is pinned, so a build gives the same result until someone changes 
 | File | What |
 | --- | --- |
 | `rust-toolchain.toml` | the Rust of every build, with its components and targets |
-| `versions.env` | the base images of the `Containerfile` and of the devcontainer, by digest; the CALM CLI and its Node image |
+| `versions.env` | the base images of the `Containerfile` and of the devcontainer, by digest; the BuildKit of the pushes; the CALM CLI and its Node image |
 | `Containerfile`, `compose.yaml` | the same as defaults of their `ARG`s and of `DEVCONTAINER_BASE`: `task validate -- versions` checks that they agree |
 | `scripts/tools.txt` | the tools of the devcontainer and GitHub Actions, and rustup, with checksums |
 | `Cargo.lock` | the crates: Dependabot updates them |
@@ -15,7 +15,7 @@ Every version is pinned, so a build gives the same result until someone changes 
 ```sh
 task versions:check                              # pinned and latest versions
 task versions:update                             # update everything
-task versions:update -- rust                     # only one: rust, alpine, devcontainer, calm, tools
+task versions:update -- rust                     # only one: rust, alpine, devcontainer, calm, buildkit, tools
 task versions:update -- rust 1.100.1             # a certain version
 ```
 
