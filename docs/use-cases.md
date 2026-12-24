@@ -107,6 +107,8 @@ How: [Building](building.md#container-image). Design: ADR-21.
 
 - `tests/container-structure-test.yaml`: "distroless: no shell"
 - `tests/container-structure-test.yaml`: "distroless: no package manager"
+- `tests/container-structure-test.yaml`: "distroless: no busybox, the shell and tools of Alpine"
+- `tests/container-structure-test.yaml`: "distroless: no /lib, so no C library or apk database; the binary is static"
 - `tests/container-structure-test.yaml`: "nonroot, as in the Docker Hardened Images, in group dialout"
 - `tests/container-structure-test.yaml`: "no Rust toolchain in the runtime image"
 - `tests/container-structure-test.yaml`: "the binary runs: loader and libraries present"
