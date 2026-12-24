@@ -99,8 +99,13 @@ tasks:
     cmds:
       - scripts/image.sh build {{.CLI_ARGS}}
 
+  image:stage:
+    desc: "Build the image for PLATFORM once, with SBOM and provenance, as build/image-<arch>/, and load it as dsmr2mqtt:dev"
+    cmds:
+      - scripts/image.sh stage
+
   image:push:
-    desc: "Build the image for PLATFORM with SBOM and provenance, and push it to IMAGE_REPOSITORY by digest. Usage: task image:push -- <version>"
+    desc: "Push the staged image, as it was tested, to IMAGE_REPOSITORY by digest; no new build. Usage: task image:push -- <version>"
     cmds:
       - scripts/image.sh push {{.CLI_ARGS}}
 

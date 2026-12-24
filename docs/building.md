@@ -66,12 +66,15 @@ architecture also needs QEMU: Docker Desktop has it; on Linux `docker run --priv
 
 ## SBOM and VEX
 
-A release publishes one multi-arch image (ADR-29). Each platform is pushed by digest with an SBOM (SPDX, made by BuildKit) and
+A release publishes one multi-arch image of the images that were tested (ADR-29): each platform is built once, tested, and
+pushed as it is. Each platform is pushed by digest with an SBOM (SPDX, made by BuildKit) and
 its provenance (SLSA); the release joins the three into `<version>` and `latest`, signs the image and each platform with
 cosign, and attaches the VEX of [`vex/dsmr2mqtt.openvex.json`](../vex/dsmr2mqtt.openvex.json) to each.
 
 ```sh
-task image:push -- <version>      # PLATFORM, by digest, with SBOM and provenance: build/image-<arch>.digest
+task image:stage                  # PLATFORM, once, with SBOM and provenance: build/image-<arch>/, and dsmr2mqtt:dev
+task test:container               # the test of that image
+task image:push -- <version>      # that image as it is, by digest: no new build (VERSION=<version> at the stage)
 task image:index -- <version>     # the three digests as <version> and latest
 task image:sign -- <version>      # cosign: sign, and attach the VEX (COSIGN_KEY outside GitHub Actions)
 ```
@@ -101,7 +104,7 @@ The VEX says, for a finding of a scanner, whether it applies to dsmr2mqtt, and w
 `task validate -- vex` checks the form. The statements of now: `rustls-webpki` 0.102.8, which `rumqttc` 0.25.1 only uses for
 an error type; the certificates are checked by `rustls-webpki` 0.103 through rustls.
 
-`task image:push -- <version>` pushes `dsmr2mqtt:dev` to `IMAGE_REPOSITORY` as `<version>-<arch>`; released images for all three
+`task image:push -- <version>` pushes the image of `task image:stage` to `IMAGE_REPOSITORY` by digest; released images for all three
 platforms come from [GitHub Actions](ci.md).
 
 ## Artifact registry

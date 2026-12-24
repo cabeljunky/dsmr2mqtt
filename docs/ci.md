@@ -27,7 +27,8 @@ A merge to `main` publishes, after all builds and tests:
 The binaries the same way (ADR-28): `binaries-build` makes the arm64 ones on an arm64 runner and the amd64 and armv7 ones on
 an amd64 runner; `binaries` puts them together, starts each on a QEMU model of its Pi, and makes `SHA256SUMS`.
 
-Each platform is pushed by digest only, without a tag, with its SBOM and provenance; the job `release` makes the multi-arch
+Each platform is built once (`scripts/image.sh stage`), tested, and that image is pushed as it is, by digest only, without
+a tag, with its SBOM and provenance: no second build. The job `release` makes the multi-arch
 image of the three, and signs it with cosign without a key (`id-token: write`; Sigstore's public log). Runs on `main` wait for
 each other, so two releases never get the same version.
 

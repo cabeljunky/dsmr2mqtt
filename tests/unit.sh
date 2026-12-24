@@ -38,10 +38,15 @@ case $url in
   *) echo '{}' ;;
 esac
 EOF
+# crane push --index <layout> <repository>: <repository>@ the digest of its index.json, or FAKE_PUSHED
 cat > "$TMP/bin/crane" <<'EOF'
 #!/bin/bash
 echo "crane $*" >> "$HOME/calls"
 [ "$1" != digest ] || echo "sha256:$FAKE_SHA"
+if [ "$1 $2" = "push --index" ]; then
+  d=$(if command -v sha256sum >/dev/null; then sha256sum "$3/index.json"; else shasum -a 256 "$3/index.json"; fi | cut -d' ' -f1)
+  echo "$4@${FAKE_PUSHED:-sha256:$d}"
+fi
 EOF
 # docker build --output: a "binary" that says how it was built. A push gets a digest of its platform, the index one of a's.
 cat > "$TMP/bin/docker" <<'EOF'
@@ -60,19 +65,34 @@ if [ "$1 $2 $3" = "buildx imagetools inspect" ]; then
   else printf 'sha256:%064d\n' 0 | tr 0 a; fi
   exit
 fi
-dest='' target='' cpu='' metadata='' platform=''
+# load: nothing; image inspect: the id of the last image, or FAKE_LOADED (another image than the one of the layout)
+if [ "$1" = load ]; then exit; fi
+if [ "$1 $2" = "image inspect" ]; then echo "${FAKE_LOADED:-$(cat "$HOME/image-id")}"; exit; fi
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+# put <layout> <file>: the file as a blob of the layout; prints its digest
+put() { local d; d=$(sha "$2"); mv "$2" "$1/blobs/sha256/$d"; echo "sha256:$d"; }
+dest='' oci='' target='' cpu='' platform='' version=dev
 while [ $# -gt 0 ]; do
   case $1 in
-    --output) case $2 in type=local,dest=*) dest=${2#type=local,dest=} ;; esac ;;
-    --metadata-file) metadata=$2 ;;
+    --output) case $2 in type=local,dest=*) dest=${2#type=local,dest=} ;; type=oci,dest=*) oci=${2#type=oci,dest=}; oci=${oci%%,*} ;; esac ;;
     --platform) platform=$2 ;;
-    --build-arg) case $2 in RUST_TARGET=*) target=${2#*=} ;; TARGET_CPU=*) cpu=${2#*=} ;; esac ;;
+    --build-arg) case $2 in RUST_TARGET=*) target=${2#*=} ;; TARGET_CPU=*) cpu=${2#*=} ;; VERSION=*) version=${2#*=} ;; esac ;;
   esac
   shift
 done
 if [ -n "$dest" ]; then mkdir -p "$dest"; echo "binary for $target${cpu:+ on $cpu}" > "$dest/dsmr2mqtt"; fi
-case $platform in linux/amd64) c=1 ;; linux/arm64) c=2 ;; *) c=3 ;; esac
-if [ -n "$metadata" ]; then printf '{"containerimage.digest": "sha256:%064d"}\n' 0 | tr 0 "$c" > "$metadata"; fi
+# an OCI layout as BuildKit writes it: index.json around an index of the image and its attestation manifest
+if [ -n "$oci" ]; then
+  mkdir -p "$oci/blobs/sha256"; echo '{"imageLayoutVersion": "1.0.0"}' > "$oci/oci-layout"
+  printf 'layer of %s' "$platform" > "$oci/l"; layer=$(put "$oci" "$oci/l")
+  printf '{"config": {"Labels": {"org.opencontainers.image.version": "%s"}}}' "$version" > "$oci/c"; config=$(put "$oci" "$oci/c")
+  printf '{"mediaType": "application/vnd.oci.image.manifest.v1+json", "config": {"digest": "%s"}, "layers": [{"digest": "%s"}]}' \
+    "$config" "$layer" > "$oci/m"; manifest=$(put "$oci" "$oci/m")
+  printf '{"mediaType": "application/vnd.oci.image.index.v1+json", "manifests": [{"digest": "%s", "platform": {"os": "linux"}}, %s]}' \
+    "$manifest" '{"digest": "sha256:0", "platform": {"os": "unknown"}}' > "$oci/i"; index=$(put "$oci" "$oci/i")
+  printf '{"manifests": [{"digest": "%s"}]}' "$index" > "$oci/index.json"
+  echo "$config" > "$HOME/image-id"
+fi
 EOF
 cat > "$TMP/bin/cosign" <<'EOF'
 #!/bin/bash
@@ -212,20 +232,36 @@ rejects "a version with a dash, the old form" "not a version yyyymm.index" IMAGE
 rejects "a platform without an image" "PLATFORM 'linux/riscv64'" PLATFORM=linux/riscv64 -- scripts/image.sh build
 rejects "a multi-arch image without the push of each architecture" "push the image of each architecture first" \
   IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 202612.0
-run IMAGE_REPOSITORY=r.test/dsmr REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 -- scripts/image.sh push 202612.0 >/dev/null ||
-  fail "image push" "$(cat "$TMP/calls")"
-called "a push builds in BuildKit of the pinned image, which can attach SBOM and provenance" \
+run REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 VERSION=202612.0 -- scripts/image.sh stage >/dev/null ||
+  fail "image stage" "$(cat "$TMP/calls")"
+called "the image is built in BuildKit of the pinned image, which can attach SBOM and provenance" \
   "docker buildx create --name dsmr2mqtt-publish --driver docker-container --driver-opt image=m.test/docker/$(pin BUILDKIT_IMAGE)"
-called "the image of each architecture is pushed with its SBOM and provenance" "--sbom=true --provenance=mode=max"
-called "the image of each architecture is pushed by digest, without a tag of its own" \
-  "--output type=image,name=r.test/dsmr,push-by-digest=true,name-canonical=true,push=true"
+called "the image of each architecture is built once, with its SBOM and provenance" "--sbom=true --provenance=mode=max"
+called "it is built as an OCI layout in build/, from which the test and the push take it" \
+  "--output type=oci,dest=build/image-arm64,tar=false,name=dsmr2mqtt:dev"
+called "the test gets that image in Docker" "docker load --input build/image-arm64.tar"
+staged=$(cat "$TMP/repo/build/image-arm64.digest")
+equal "the index of the image is what crane pushes, so the published digest is that of the tested image" \
+  "$staged" "sha256:$(if command -v sha256sum >/dev/null; then sha256sum "$TMP/repo/build/image-arm64/index.json"
+                       else shasum -a 256 "$TMP/repo/build/image-arm64/index.json"; fi | cut -d' ' -f1)"
+rejects "Docker with another image than the one that was built" "not the image of build/image-arm64" \
+  PLATFORM=linux/arm64 FAKE_LOADED=sha256:other -- scripts/image.sh stage
+run REGISTRY_DOCKER_IO=m.test/docker PLATFORM=linux/arm64 VERSION=202612.0 -- scripts/image.sh stage >/dev/null || fail "image stage again"
+staged=$(cat "$TMP/repo/build/image-arm64.digest")
+run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push" "$(cat "$TMP/calls")"
+called "the tested image is pushed as it is, by digest, without a tag of its own" "crane push --index build/image-arm64 r.test/dsmr"
+not_called "a push builds nothing: what was tested is what is published" "docker buildx build"
 not_called "no tag per architecture any more" "r.test/dsmr:202612.0-arm64"
-equal "the digest of the push is kept for the multi-arch image" "sha256:$(printf '%064d' 0 | tr 0 2)" \
-  "$(cat "$TMP/repo/build/image-arm64.digest")"
-run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/amd64 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push amd64"
-run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm/v7 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push armv7"
+rejects "a push of another image than the tested one" "not the tested r.test/dsmr@$staged" \
+  IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 FAKE_PUSHED=sha256:other -- scripts/image.sh push 202612.0
+rejects "a push of a staged image of another version" "the staged image is version '202612.0', not 202612.1" \
+  IMAGE_REPOSITORY=r.test/dsmr PLATFORM=linux/arm64 -- scripts/image.sh push 202612.1
+for p in linux/amd64 linux/arm/v7; do
+  run PLATFORM=$p VERSION=202612.0 -- scripts/image.sh stage >/dev/null || fail "image stage $p"
+  run IMAGE_REPOSITORY=r.test/dsmr PLATFORM=$p -- scripts/image.sh push 202612.0 >/dev/null || fail "image push $p"
+done
+d1=$(cat "$TMP/repo/build/image-amd64.digest") d2=$staged d3=$(cat "$TMP/repo/build/image-armv7.digest")
 run IMAGE_REPOSITORY=r.test/dsmr -- scripts/image.sh index 202612.0 >/dev/null || fail "image index"
-d1=sha256:$(printf '%064d' 0 | tr 0 1) d2=sha256:$(printf '%064d' 0 | tr 0 2) d3=sha256:$(printf '%064d' 0 | tr 0 3)
 da=sha256:$(printf '%064d' 0 | tr 0 a)
 called "one multi-arch image of the three digests, as the version and latest" \
   "imagetools create --tag r.test/dsmr:202612.0 --tag r.test/dsmr:latest r.test/dsmr@$d1 r.test/dsmr@$d2 r.test/dsmr@$d3"
