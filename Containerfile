@@ -80,7 +80,8 @@ RUN rm -f /usr/local/share/ca-certificates/README.md \
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-# The release, yyyymm.index (scripts/version.sh); dev for any other build
+# The release, yyyy.m.index (scripts/version.sh); dev for any other build. A release becomes the version of the package, in
+# Cargo.toml and Cargo.lock: the program reports it (src/lib.rs), and the SBOM of the image and cargo auditable name it (ADR-31)
 ARG VERSION=dev
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,id=dsmr2mqtt-target-${RUST_TARGET}-${TARGETARCH}${TARGETVARIANT}-${TARGET_CPU} \
@@ -88,8 +89,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     if [ -s /run/secrets/cargo_mirror_token ]; then \
       CARGO_REGISTRIES_MIRROR_TOKEN=$(cat /run/secrets/cargo_mirror_token); export CARGO_REGISTRIES_MIRROR_TOKEN; \
     fi \
+ && if [ "$VERSION" != dev ]; then \
+      sed -i "/^name = \"dsmr2mqtt\"\$/{n;s/^version = \"0\.0\.0\"\$/version = \"$VERSION\"/;}" Cargo.toml Cargo.lock \
+   && grep -qx "version = \"$VERSION\"" Cargo.toml && [ "$(grep -cx "version = \"$VERSION\"" Cargo.lock)" -ge 1 ]; \
+    fi \
  && target=$(cat /target) \
- && RUSTFLAGS="${TARGET_CPU:+-C target-cpu=$TARGET_CPU}" DSMR2MQTT_VERSION="$VERSION" \
+ && RUSTFLAGS="${TARGET_CPU:+-C target-cpu=$TARGET_CPU}" \
     cargo auditable "$(cat /cargo)" --release --locked --target "$target" \
  && cp "target/$target/release/dsmr2mqtt" /dsmr2mqtt
 

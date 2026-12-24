@@ -2,7 +2,7 @@
 # Every option set: task validate renders it and checks it with kubeconform; tests/chart.sh checks what it makes.
 image:
   repository: registry.example.com/home/dsmr2mqtt
-  tag: "202612.0"
+  tag: "2026.12.0"
   digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 imagePullSecrets:
   - name: registry

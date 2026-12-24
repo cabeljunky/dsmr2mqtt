@@ -168,11 +168,11 @@ Not tested here: the image of the devcontainer; GitHub Actions builds it on ever
 
 ## UC-11: A release for my machine and my Raspberry Pi, with a version that says when
 
-Every merge to `main` is a release, `yyyymm.index`, that `dsmr2mqtt --version`, `/status` and the OpenTelemetry resource report.
+Every merge to `main` is a release, `yyyy.m.index` such as `2026.12.0`, that `dsmr2mqtt --version`, `/status` and the OpenTelemetry resource report.
 It has an image for PCs (amd64) and every Raspberry Pi 2, 3, 4 and 5: arm64 with a 64-bit OS, arm/v7 with a 32-bit one, and
 Docker picks the right one. It also has static binaries, for every machine of an architecture and for the CPU of each Pi.
 
-How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-15, ADR-21, ADR-26, ADR-28.
+How: [GitHub Actions](ci.md), [Versions](versions.md#release). Design: ADR-31, ADR-21, ADR-26, ADR-28.
 
 - `tests/unit.sh`: "task build makes static binaries of both Raspberry Pi OS variants"
 - `tests/unit.sh`: "task build makes binaries for the CPU of a Raspberry Pi 2, 3, 4 and 5, for the OS variants they have"

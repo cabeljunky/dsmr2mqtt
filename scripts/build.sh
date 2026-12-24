@@ -18,7 +18,7 @@
 #
 # Each is built for the platform of its architecture. arm64 builds on arm64 (ADR-28): on another machine its build stage
 # runs in QEMU, which Docker Desktop has and Linux gets with docker run --privileged --rm tonistiigi/binfmt --install arm64.
-# VERSION: the release, yyyymm.index, that the binaries report; without it they say "dev".
+# VERSION: the release, yyyy.m.index, that the binaries report; without it they say "dev".
 # CARGO_REGISTRY_MIRROR_TOKEN (environment): the token of CARGO_REGISTRY_MIRROR, given to the build as a secret.
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"

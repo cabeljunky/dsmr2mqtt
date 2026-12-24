@@ -29,7 +29,7 @@ They go to `build/dsmr2mqtt-<name>`:
 The `rpi*` ones are made for the CPU of that board and may not run on an older one: the `rpi5` ones need ARMv8.2, which a Pi 3
 or 4 does not have. `uname -m` on the Pi says which OS you have: `aarch64` (64-bit) or `armv7l` (32-bit).
 
-`VERSION=202612.0 task build` puts a release version in them; otherwise they say `dev`.
+`VERSION=2026.12.0 task build` puts a release version in them; otherwise they say `dev`.
 
 ## With Rust on your computer
 

@@ -22,7 +22,7 @@ title: "GitHub Actions"
         </tr>
         <tr>
             <th>Description</th>
-            <td>validate, names, build and versions: the checks of every pull request; every merge to main is a release, yyyymm.index, with the binaries.</td>
+            <td>validate, names, build and versions: the checks of every pull request; every merge to main is a release, yyyy.m.index, with the binaries.</td>
         </tr>
         <tr>
             <th>Node Type</th>

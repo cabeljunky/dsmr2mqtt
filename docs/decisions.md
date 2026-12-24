@@ -159,7 +159,7 @@ Status: replaced: what is published, and the version, by ADR-15; the rest by ADR
 
 ## ADR-15: Every merge to main is a release, with the version yyyymm.index
 
-Status: accepted
+Status: replaced by ADR-31
 
 - **Why:** a version number that someone has to raise by hand is forgotten, and for a program without an API, a number that says
   when it was released tells a user more than semver does.
@@ -190,7 +190,7 @@ Status: replaced by ADR-22
 
 ## ADR-17: A Helm chart in the repository, released with the image
 
-Status: accepted
+Status: accepted; its chart version `<yyyymm>.<index>.0` is replaced by ADR-31
 
 - **Why:** on Kubernetes, settings, a Secret and the probes are values to set, not a manifest to copy and change.
 - **Choice:** `charts/dsmr2mqtt`, published as OCI artifact with every release: version `<yyyymm>.<index>.0` (a chart version
@@ -357,24 +357,6 @@ Status: accepted
   `docker run --privileged --rm tonistiigi/binfmt --install arm64`. On an arm64 computer, such as a Mac, nothing changes. The
   build workflow has one job more, `binaries-build`, in the `needs` of `checks` (ADR-24).
 
-## ADR-30: Every topic of dsmr-reader that Home Assistant's DSMR Reader reads
-
-Status: accepted
-
-- **Why:** a check against Home Assistant's DSMR Reader integration: its gas sensor that is on by default, its day totals and
-  its quarter-hour peak read topics that dsmr2mqtt did not send, so they stayed empty; asked for by the maintainer to fix.
-- **Choice:** keep the topics of ADR-3, and also send, from the same readings, dsmr-reader's `consumption/gas/*`,
-  `day-consumption/electricity*` and `gas`, `consumption/quarter-hour-peak-electricity/*` and `meter-stats/rejected_telegrams`,
-  computed as dsmr-reader does (read in its source, v6). Computed values go out when they change. With it, the fixes the
-  check found: no `electricity_tariff` from a meter that sends none (Home Assistant showed it as "high"); no water or other
-  meter as gas, only a gas meter or one that does not say what it is; the gas flow also with a reading without gas used (it
-  kept its old value); and a warning in the log for `format legacy` or another `topic_prefix`, which Home Assistant cannot read.
-- **Other options:** MQTT discovery of Home Assistant (a new set of topics, only for Home Assistant: ADR-3); a quarter-hour peak
-  only from Belgian meters, from their `1-0:1.4.0` (dsmr-reader computes it for every meter, from the energy); QoS 1 instead
-  of 0 (Home Assistant subscribes with 1, but a new telegram follows within seconds; the retained values stay right).
-- **Result:** more messages on the broker, some per telegram (the day totals while energy is used), some per quarter or per
-  gas reading. The costs and the month and year totals of dsmr-reader are not sent: they need its database and prices.
-
 ## ADR-29: One multi-arch image of the tested images, with SBOM, provenance and a signed VEX
 
 Status: accepted
@@ -403,3 +385,41 @@ Status: accepted
   the review behind it: a statement says why a finding does not apply, and is changed when that is no longer true.
   `task validate -- vex` checks its form, not its truth. `cosign verify` with the identity of the workflow shows where an image
   comes from.
+
+## ADR-30: Every topic of dsmr-reader that Home Assistant's DSMR Reader reads
+
+Status: accepted
+
+- **Why:** a check against Home Assistant's DSMR Reader integration: its gas sensor that is on by default, its day totals and
+  its quarter-hour peak read topics that dsmr2mqtt did not send, so they stayed empty; asked for by the maintainer to fix.
+- **Choice:** keep the topics of ADR-3, and also send, from the same readings, dsmr-reader's `consumption/gas/*`,
+  `day-consumption/electricity*` and `gas`, `consumption/quarter-hour-peak-electricity/*` and `meter-stats/rejected_telegrams`,
+  computed as dsmr-reader does (read in its source, v6). Computed values go out when they change. With it, the fixes the
+  check found: no `electricity_tariff` from a meter that sends none (Home Assistant showed it as "high"); no water or other
+  meter as gas, only a gas meter or one that does not say what it is; the gas flow also with a reading without gas used (it
+  kept its old value); and a warning in the log for `format legacy` or another `topic_prefix`, which Home Assistant cannot read.
+- **Other options:** MQTT discovery of Home Assistant (a new set of topics, only for Home Assistant: ADR-3); a quarter-hour peak
+  only from Belgian meters, from their `1-0:1.4.0` (dsmr-reader computes it for every meter, from the energy); QoS 1 instead
+  of 0 (Home Assistant subscribes with 1, but a new telegram follows within seconds; the retained values stay right).
+- **Result:** more messages on the broker, some per telegram (the day totals while energy is used), some per quarter or per
+  gas reading. The costs and the month and year totals of dsmr-reader are not sent: they need its database and prices.
+
+## ADR-31: Every merge to main is a release, with the version yyyy.m.index
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: Cargo needs semver, and `yyyymm.index` is not, so the package stayed `0.0.0`, which
+  the SBOM of the image and `cargo auditable` named instead of the release; and the chart needed a version of its own,
+  `<yyyymm>.<index>.0`. One form that every tool takes: Cargo, Helm, OCI tags, GitHub releases, Renovate.
+- **Choice:** as ADR-15, with the version `yyyy.m.index`: the year, the month and an index that starts at 0 in every month,
+  `2026.12.0`, `2026.12.1`, then `2027.1.0`. The month has no leading 0: semver does not allow one, so `2027.01.0` is refused.
+  The build of a release sets the version of the package in its copy of `Cargo.toml` and `Cargo.lock` (the line after
+  `name = "dsmr2mqtt"`), and the program reports that version (`CARGO_PKG_VERSION`; `0.0.0` is `dev`): one number, no
+  `DSMR2MQTT_VERSION` beside it. The chart has the release as its version and `appVersion`. `scripts/version.sh next` only counts
+  the tags of the new form. The ruleset protects the tags of the new form and of the old one.
+- **Other options:** `yyyy.mm.index` with a leading 0 (not semver: Cargo and Helm refuse `2027.01.0`); keeping
+  `yyyymm.index` and a version of its own for Cargo and the chart (two numbers for one release); `yyyymm.index.0` (semver, but a
+  third number that says nothing).
+- **Result:** the releases `202612.0` to `202612.2` and their charts sort higher in semver than every new release: a tool that
+  takes the highest version takes them, until they are deleted. The order of the months stays right in semver (`2027.9.0` before
+  `2027.10.0`), but not as text.

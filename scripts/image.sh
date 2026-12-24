@@ -19,7 +19,7 @@
 # cosign signs without a key in GitHub Actions (its OIDC token, logged in Sigstore's public log); elsewhere with the key of
 # COSIGN_KEY (a file, or a KMS URI), or it asks for a browser login. COSIGN_ARGS: more flags of cosign sign and attest, such
 # as --signing-config <file> of "cosign signing-config create" (no transparency log) for a test that should not be public.
-# VERSION (environment): the release, yyyymm.index, that the program in the image reports; without it, "dev".
+# VERSION (environment): the release, yyyy.m.index, that the program in the image reports; without it, "dev".
 # PLATFORM: linux/amd64, linux/arm64 or linux/arm/v7 (a Raspberry Pi with a 32-bit OS). amd64 and arm/v7 are cross-compiled
 # on any computer; arm64 builds on arm64, in QEMU on another computer (ADR-28). The test of another architecture needs QEMU:
 # Docker Desktop has it, and Linux gets it with docker run --privileged --rm tonistiigi/binfmt --install arm,arm64.

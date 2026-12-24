@@ -39,12 +39,12 @@ as `parser`, `mqtt`, `health`, `image`. `tests/names.sh <branch> <title>` checks
 
 Repository admins may merge their own pull request without a review. On GitHub that also skips the checks, so wait until they pass.
 
-`.github/rulesets/protect-release-tags.json` lets only GitHub Actions make a tag `yyyymm.index`. Nobody can change or move one, or
-an old tag `v*`. Admins can delete a wrong one. Put both on GitHub with `task github:rulesets` (your `gh` login, as an admin), again after a change of a file.
+`.github/rulesets/protect-release-tags.json` lets only GitHub Actions make a tag `yyyy.m.index`. Nobody can change or move one, an
+old one `yyyymm.index`, or an old tag `v*`. Admins can delete a wrong one. Put both on GitHub with `task github:rulesets` (your `gh` login, as an admin), again after a change of a file.
 
 ## Releases
 
-Every merge to `main` is a release, with the version `yyyymm.index` ([versions](docs/versions.md#release), ADR-15). The title of
+Every merge to `main` is a release, with the version `yyyy.m.index` ([versions](docs/versions.md#release), ADR-31). The title of
 the pull request is what the release notes show, so make it say what changed for a user; mark a change that breaks something
 with `!`.
 
