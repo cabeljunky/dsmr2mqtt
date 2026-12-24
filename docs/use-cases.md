@@ -273,15 +273,23 @@ After a change of a file, an admin runs `task github:rulesets`.
 
 ## UC-17: Know what is in the image, where it comes from, and which findings do not apply
 
-`docker pull` of a release gives the image of my platform from one multi-arch tag. Its SBOM lists the crates in the binary, its
+`docker pull` of a release gives the image of my platform from one multi-arch tag: the very image that was tested, not a
+build of the same sources after the test. Its SBOM lists the crates in the binary, its
 provenance says how it was built, and a signed VEX says which findings of a scanner do not apply, and why; cosign shows that
 the release workflow of this repository made it.
 
 How: [Building](building.md#sbom-and-vex), [GitHub Actions](ci.md). Design: ADR-28, ADR-29.
 
-- `tests/unit.sh`: "the image of each architecture is pushed with its SBOM and provenance"
-- `tests/unit.sh`: "the image of each architecture is pushed by digest, without a tag of its own"
-- `tests/unit.sh`: "a push builds in BuildKit of the pinned image, which can attach SBOM and provenance"
+- `tests/unit.sh`: "the image of each architecture is built once, with its SBOM and provenance"
+- `tests/unit.sh`: "the image is built in BuildKit of the pinned image, which can attach SBOM and provenance"
+- `tests/unit.sh`: "it is built as an OCI layout in build/, from which the test and the push take it"
+- `tests/unit.sh`: "the test gets that image in Docker"
+- `tests/unit.sh`: "Docker with another image than the one that was built"
+- `tests/unit.sh`: "the index of the image is what crane pushes, so the published digest is that of the tested image"
+- `tests/unit.sh`: "the tested image is pushed as it is, by digest, without a tag of its own"
+- `tests/unit.sh`: "a push builds nothing: what was tested is what is published"
+- `tests/unit.sh`: "a push of another image than the tested one"
+- `tests/unit.sh`: "a push of a staged image of another version"
 - `tests/unit.sh`: "one multi-arch image of the three digests, as the version and latest"
 - `tests/unit.sh`: "the multi-arch image is signed"
 - `tests/unit.sh`: "the VEX is attached to the multi-arch image as a signed OpenVEX attestation"
@@ -293,6 +301,6 @@ How: [Building](building.md#sbom-and-vex), [GitHub Actions](ci.md). Design: ADR-
 - `tests/unit.sh`: "accepted: a status that OpenVEX does not have"
 
 Not tested here: the signing without a key, which only works in GitHub Actions; the first release does it. Tested by hand
-with a local registry: the three pushes by digest, the multi-arch image with the SBOM and provenance of each platform, the
+with a local registry: each platform staged, tested and pushed with the same digest, the multi-arch image with the SBOM and provenance of each platform, the
 crates in the SBOM, the VEX attestation with a cosign key, and grype that leaves out the findings of the VEX. The truth of a
 VEX statement is not tested: it is a review.

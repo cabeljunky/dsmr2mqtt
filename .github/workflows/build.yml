@@ -188,14 +188,12 @@ jobs:
           if [ -z "$USERNAME" ]; then echo "No MIRROR_USERNAME"; exit 0; fi
           mirror=$(bash -c '. scripts/lib.sh; mirror_of docker.io')
           printf '%s' "$PASSWORD" | docker login "${mirror%%/*}" --username "$USERNAME" --password-stdin
-      # BuildKit in a container (BUILDKIT_IMAGE): it can attach the SBOM and the provenance, and the push reuses its cache
-      - name: BuildKit
-        run: echo "BUILDX_BUILDER=$(scripts/image.sh builder)" >> "$GITHUB_ENV"
+      # once, with SBOM and provenance, as an OCI layout in build/, and loaded into Docker for the test (ADR-29)
       - name: Build the image
-        run: scripts/image.sh build
+        run: scripts/image.sh stage
       - name: Test it
         run: tests/container.sh
-      # by digest, with SBOM and provenance; the job release makes one multi-arch image of the three, and signs it (ADR-29)
+      # that same image, not built again, by digest; the job release makes one multi-arch image of the three, and signs it
       - name: Publish it
         if: github.event_name == 'push'
         env:
