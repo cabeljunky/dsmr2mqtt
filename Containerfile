@@ -26,7 +26,7 @@
 
 ARG REGISTRY_DOCKER_IO=docker.io
 ARG BASE_RUST=library/rust:1.100.1-alpine3.23@sha256:3157e5819a3f58357087727fe303b55d8a135258d965fc99ad6060f33dd870c3
-ARG BASE_ALPINE=library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+ARG BASE_ALPINE=library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # ── 1. Build the program ────────────────────────────────────────────────────
 # Where it is built, by the architecture of the platform (scripts/build.sh gives each binary its platform): amd64 and arm/v7
