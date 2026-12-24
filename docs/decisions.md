@@ -246,7 +246,7 @@ Status: accepted
 
 ## ADR-21: A distroless, non-root image from scratch, built in Alpine
 
-Status: accepted; where arm64 is built: replaced by ADR-28
+Status: accepted; where arm64 is built: replaced by ADR-28; how it is published: replaced by ADR-29
 
 - **Why:** asked for by the maintainer: the same requirements as the sibling repository somfy2mqtt (a distroless image), but on
   Alpine, non-root like the Docker Hardened Images, and for every Raspberry Pi 2, 3, 4 and 5.
@@ -356,3 +356,24 @@ Status: accepted
 - **Result:** on an amd64 computer the arm64 build stage runs in QEMU, which is slow: Docker Desktop has QEMU, Linux needs
   `docker run --privileged --rm tonistiigi/binfmt --install arm64`. On an arm64 computer, such as a Mac, nothing changes. The
   build workflow has one job more, `binaries-build`, in the `needs` of `checks` (ADR-24).
+
+## ADR-29: One multi-arch image, pushed by digest, with SBOM, provenance and a signed VEX
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: one multi-arch image as the result, and an SBOM and a VEX with it when it is
+  published, as the Docker Hardened Images have, so that a scanner sees what is in it and which findings do not apply.
+- **Choice:** each architecture is still built and tested on its own runner (ADR-28), and pushed by digest only, with
+  BuildKit's SBOM and provenance (`--sbom=true --provenance=mode=max`), by a BuildKit in a container (`BUILDKIT_IMAGE` of
+  `versions.env`, which the docker driver is not). The release job makes one index of the three digests, `<version>` and
+  `latest`, which keeps the attestations of each. The binary is built with `cargo auditable`, so the SBOM lists the crates
+  that are in it (zig gets `-Wl,--undefined=` as `-Wl,-u,`, which it accepts). The VEX is an OpenVEX file in the repository,
+  `vex/dsmr2mqtt.openvex.json`, written by hand; cosign attaches it to the index and to each platform as a signed attestation,
+  and signs them, without a key: with the OIDC token of the workflow, logged in Sigstore's public transparency log.
+- **Other options:** one `docker buildx build` for the three platforms on one runner (arm64 in QEMU, ADR-28); the tags
+  `<version>-<arch>` as before (three tags that nobody needs); an SBOM of the build stage (the Rust toolchain and Alpine, not
+  what is in the image); the VEX unsigned, with oras (a scanner cannot tell who wrote it); Docker Scout (a login, and not open).
+- **Result:** no `<version>-<arch>` tags any more. A release needs `id-token: write` for cosign. The VEX is only as good as
+  the review behind it: a statement says why a finding does not apply, and is changed when that is no longer true.
+  `task validate -- vex` checks its form, not its truth. `cosign verify` with the identity of the workflow shows where an image
+  comes from.

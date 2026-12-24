@@ -295,7 +295,13 @@
       "unique-id": "image-registry",
       "node-type": "service",
       "name": "Container registry",
-      "description": "ghcr.io, or the registry in IMAGE_REPOSITORY: the published images, one for amd64, arm64 and arm/v7."
+      "description": "ghcr.io, or the registry in IMAGE_REPOSITORY: one multi-arch image of each release for amd64, arm64 and arm/v7, with the SBOM, provenance, signatures and VEX attestations of each."
+    },
+    {
+      "unique-id": "sigstore",
+      "node-type": "service",
+      "name": "Sigstore",
+      "description": "Fulcio gives cosign a short certificate for the OIDC token of the release workflow; Rekor, a public transparency log, records each signature and attestation."
     },
     {
       "unique-id": "artifact-registry",
@@ -785,7 +791,7 @@
     },
     {
       "unique-id": "actions-push-image",
-      "description": "Pushes one image for amd64, arm64 and arm/v7.",
+      "description": "Pushes amd64, arm64 and arm/v7 by digest with SBOM and provenance, joins them into one multi-arch image, <version> and latest, and attaches the signatures and the VEX.",
       "relationship-type": {
         "connects": {
           "source": {
@@ -797,6 +803,20 @@
         }
       },
       "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "actions-sign-with-sigstore",
+      "description": "cosign signs the image and attests the VEX without a key: the OIDC token of the workflow for a certificate of Fulcio, each signature in Rekor.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "sigstore"
+          }
+        }
+      }
     },
     {
       "unique-id": "actions-push-chart",

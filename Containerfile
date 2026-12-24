@@ -43,13 +43,16 @@ ARG TARGET_CPU=""
 ARG ALPINE_MIRROR=""
 ARG CARGO_REGISTRY_MIRROR=""
 SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
+# cargo auditable puts the list of crates into the binary, for the SBOM (ADR-29); zig through the wrapper made below
+ENV CARGO_ZIGBUILD_ZIG_PATH=/usr/local/bin/zig-auditable
 # own CAs, for a registry with a private certificate
 COPY certs/ca/ /usr/local/share/ca-certificates/
+# hadolint ignore=SC2016  # the lines of the zig wrapper are written as they are, not expanded
 RUN rm -f /usr/local/share/ca-certificates/README.md \
  && if [ -n "$ALPINE_MIRROR" ]; then \
       sed -i "s#https://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR%/}#" /etc/apk/repositories; \
     fi \
- && apk add --no-cache ca-certificates musl-dev && update-ca-certificates \
+ && apk add --no-cache ca-certificates musl-dev cargo-auditable && update-ca-certificates \
  && target=$RUST_TARGET \
  && if [ -z "$target" ]; then \
       case "${TARGETARCH}${TARGETVARIANT}" in \
@@ -63,7 +66,12 @@ RUN rm -f /usr/local/share/ca-certificates/README.md \
  && if [ "$target" = "$(rustc -vV | sed -n 's/^host: //p')" ]; then \
       echo build > /cargo; \
     else \
-      apk add --no-cache zig cargo-zigbuild && rustup target add "$target" && echo zigbuild > /cargo; \
+      apk add --no-cache zig cargo-zigbuild && rustup target add "$target" && echo zigbuild > /cargo \
+      && printf '%s\n' '#!/bin/sh' \
+           '# zig for cargo-zigbuild: -Wl,--undefined=<symbol> of cargo-auditable as -Wl,-u,<symbol>, which zig cc accepts' \
+           'for a; do shift; case $a in -Wl,--undefined=*) set -- "$@" "-Wl,-u,${a#-Wl,--undefined=}" ;; *) set -- "$@" "$a" ;; esac; done' \
+           'exec /usr/bin/zig "$@"' > /usr/local/bin/zig-auditable \
+      && chmod 0755 /usr/local/bin/zig-auditable; \
     fi \
  && if [ -n "$CARGO_REGISTRY_MIRROR" ]; then \
       printf '[registries.mirror]\nindex = "%s"\n\n[source.crates-io]\nreplace-with = "mirror"\n' "$CARGO_REGISTRY_MIRROR" \
@@ -82,7 +90,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     fi \
  && target=$(cat /target) \
  && RUSTFLAGS="${TARGET_CPU:+-C target-cpu=$TARGET_CPU}" DSMR2MQTT_VERSION="$VERSION" \
-    cargo "$(cat /cargo)" --release --locked --target "$target" \
+    cargo auditable "$(cat /cargo)" --release --locked --target "$target" \
  && cp "target/$target/release/dsmr2mqtt" /dsmr2mqtt
 
 # The binary alone, for scripts/build.sh: docker build --target binary --output type=local,dest=<folder>

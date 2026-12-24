@@ -16,13 +16,14 @@
 #               and the same everywhere
 #   certs       certs/ca: valid CA certificates
 #   secrets     no .env, private key or token that Git would commit
+#   vex         vex/*.openvex.json: OpenVEX 0.2.0, each statement with a status, and a reason for each not_affected
 #   docs        the CALM model, the use cases and the decisions agree (docs/tooling/calm.py check)
 #
 # The settings of the checks are in validation/.
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-CHECKS=(rust scripts docker compose yaml workflows schemas chart versions certs secrets docs)
+CHECKS=(rust scripts docker compose yaml workflows schemas chart versions certs secrets vex docs)
 
 # tools <check>: what a check needs
 tools() {
@@ -36,6 +37,7 @@ tools() {
     chart) echo helm kubeconform ;;
     certs) echo openssl ;;
     docs) echo python3 ;;
+    vex) echo jq ;;
   esac
 }
 
@@ -103,7 +105,7 @@ check_chart() {
 check_versions() {
   local var image line bad=0 digest='@sha256:[0-9a-f]{64}$'
   [[ $(toolchain) =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "rust-toolchain.toml: channel is not a version such as 1.100.1: '$(toolchain)'"
-  for var in BASE_RUST BASE_ALPINE DEVCONTAINER_BASE CALM_NODE_IMAGE; do
+  for var in BASE_RUST BASE_ALPINE DEVCONTAINER_BASE CALM_NODE_IMAGE BUILDKIT_IMAGE; do
     image=${!var}
     [[ $image =~ ^[a-z0-9/._-]+:[A-Za-z0-9._-]+$digest ]] || die "versions.env: $var is not pinned by digest: '$image'"
   done
@@ -149,6 +151,33 @@ check_secrets() {
     [ -f "$f" ] || continue
     if grep -qE -- '^-----BEGIN ([A-Z]+ )*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}' "$f"; then err "$f: a key or token"; bad=1; fi
   done < <(files)
+  [ "$bad" = 0 ]
+}
+
+# The rules of the OpenVEX schema that a hand-written file breaks (its schema refuses a $schema key in the file)
+check_vex() {
+  local f bad=0 problems
+  for f in vex/*.openvex.json; do
+    [ -f "$f" ] || continue
+    problems=$(jq -r '
+      def need($k): if has($k) then empty else "no \($k)" end;
+      (need("@context"), need("@id"), need("author"), need("timestamp"), need("version"), need("statements")),
+      (if .["@context"] != "https://openvex.dev/ns/v0.2.0" then "@context is not OpenVEX 0.2.0" else empty end),
+      (if (.statements | length) == 0 then "no statements" else empty end),
+      (.statements[]? | . as $s | ($s.vulnerability.name // "?") as $v |
+        (if ($s.products | length) > 0 then empty else "\($v): no products" end),
+        (if ["not_affected", "affected", "fixed", "under_investigation"] | index($s.status) then empty
+         else "\($v): status \($s.status)" end),
+        (if $s.status == "not_affected" and ($s.justification == null and $s.impact_statement == null)
+         then "\($v): not_affected needs a justification or an impact_statement" else empty end),
+        (if $s.justification == null or (["component_not_present", "vulnerable_code_not_present",
+           "vulnerable_code_not_in_execute_path", "vulnerable_code_cannot_be_controlled_by_adversary",
+           "inline_mitigations_already_exist"] | index($s.justification)) then empty
+         else "\($v): justification \($s.justification)" end),
+        (if $s.status == "affected" and $s.action_statement == null then "\($v): affected needs an action_statement" else empty end))
+    ' "$f") || { err "$f: not JSON"; bad=1; continue; }
+    [ -z "$problems" ] || { while IFS= read -r line; do err "$f: $line"; done <<< "$problems"; bad=1; }
+  done
   [ "$bad" = 0 ]
 }
 
