@@ -25,7 +25,7 @@
 # links with Alpine's gcc, which applies the fix of erratum 843419 of the Cortex-A53 (Pi 3, Zero 2); zig cannot.
 
 ARG REGISTRY_DOCKER_IO=docker.io
-ARG BASE_RUST=library/rust:1.100.1-alpine3.23@sha256:3157e5819a3f58357087727fe303b55d8a135258d965fc99ad6060f33dd870c3
+ARG BASE_RUST=library/rust:1.101.0-alpine3.23@sha256:bb23459397cc77c1f1ba3b01b2ec60ac88b97ca4b8070f722828f49027aad1bd
 ARG BASE_ALPINE=library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # ── 1. Build the program ────────────────────────────────────────────────────
